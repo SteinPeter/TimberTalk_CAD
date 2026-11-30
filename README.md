@@ -17,5 +17,5 @@ Der Datenbankpfad steht in `TIMBERTALK_DB_PATH` (siehe `.env.example`, Standard 
 - **Entscheidungsbaum** – die Fragen zu einer Vorlage und wie sie aufeinander folgen; steht in der Datenbank.
 - **Knoten** – eine einzelne Frage im Entscheidungsbaum mit ihren erlaubten Antworten.
 - **Entwurf** – ein konkretes Projekt: die gegebenen Antworten und die daraus berechneten Parameter.
-- **Bauteilliste** – alle Bauteile eines Entwurfs mit Maßen in mm, erzeugt vom Generator.
-- **Stückliste** – die zusammengefasste Bestellliste aus der Bauteilliste (Material, Menge, Preis).
+- **Bauteilliste** – alle Bauteile des gebauten CAD-Modells eines Entwurfs mit Maßen in mm, gelesen aus dem FreeCAD-Modell.
+- **Stückliste** – die Bauteilliste zusammengefasst nach Bauteil, Querschnitt und Länge (Material, Menge, Volumen; später Preis). Quelle ist immer das CAD-Modell.

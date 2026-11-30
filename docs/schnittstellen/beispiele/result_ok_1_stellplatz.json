@@ -1,0 +1,120 @@
+{
+  "job_version": 1,
+  "ok": true,
+  "freecad_version": "1.1.0",
+  "files": {
+    "fcstd": "carport.FCStd",
+    "csv": "stueckliste.csv",
+    "pdf": "stueckliste.pdf",
+    "glb": "carport.glb"
+  },
+  "bom": [
+    {
+      "bauteil": "Pfosten",
+      "material": "Holz",
+      "querschnitt_mm": [
+        140,
+        140
+      ],
+      "laenge_mm": 2500,
+      "anzahl": 2,
+      "volumen_m3": "0.098000"
+    },
+    {
+      "bauteil": "Pfosten",
+      "material": "Holz",
+      "querschnitt_mm": [
+        140,
+        140
+      ],
+      "laenge_mm": 2950,
+      "anzahl": 2,
+      "volumen_m3": "0.115628"
+    },
+    {
+      "bauteil": "Querträger",
+      "material": "Holz",
+      "querschnitt_mm": [
+        140,
+        220
+      ],
+      "laenge_mm": 3480,
+      "anzahl": 2,
+      "volumen_m3": "0.214368"
+    },
+    {
+      "bauteil": "Kopfband",
+      "material": "Holz",
+      "querschnitt_mm": [
+        100,
+        100
+      ],
+      "laenge_mm": 778,
+      "anzahl": 4,
+      "volumen_m3": "0.031113"
+    },
+    {
+      "bauteil": "Sparren",
+      "material": "Holz",
+      "querschnitt_mm": [
+        80,
+        160
+      ],
+      "laenge_mm": 5802,
+      "anzahl": 7,
+      "volumen_m3": "0.519866"
+    },
+    {
+      "bauteil": "Dachplatte",
+      "material": "Dachplatte (schematisch)",
+      "querschnitt_mm": [
+        3980,
+        70
+      ],
+      "laenge_mm": 5802,
+      "anzahl": 1,
+      "volumen_m3": "1.616459"
+    }
+  ],
+  "kennwerte": {
+    "aussenbreite_pfosten_mm": 3480,
+    "aussentiefe_pfosten_mm": 5280,
+    "dachbreite_mm": 3980,
+    "dachtiefe_nenn_mm": 5780,
+    "lichte_breite_pro_platz_mm": 3200,
+    "hoehe_hinterer_pfosten_mm": 2950,
+    "anzahl_pfosten": 4,
+    "anzahl_sparren": 7,
+    "unterkante_kopfband_mm": 1950,
+    "volumen_holz_m3": "0.978975",
+    "volumen_gesamt_m3": "2.595434"
+  },
+  "checks": [
+    {
+      "id": "pfosten_anzahl",
+      "ok": true,
+      "meldung": "4 Pfosten für 1 Stellplatz."
+    },
+    {
+      "id": "sparren_anzahl",
+      "ok": true,
+      "meldung": "7 Sparren bei 3980 mm Dachbreite und höchstens 650 mm Abstand."
+    },
+    {
+      "id": "volumen_passt",
+      "ok": true,
+      "meldung": "CAD-Volumen aller Bauteile passt zu den Bauteilmaßen."
+    },
+    {
+      "id": "alle_bauteile_erfasst",
+      "ok": true,
+      "meldung": "Alle Geometrieobjekte stehen in der Stückliste."
+    },
+    {
+      "id": "kopfband_unter_lichter_hoehe",
+      "ok": false,
+      "meldung": "Die Kopfbänder reichen an den Pfosten bis 1950 mm herab, also 550 mm unter die lichte Höhe von 2500 mm."
+    }
+  ],
+  "errors": []
+}

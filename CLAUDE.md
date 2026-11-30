@@ -6,7 +6,10 @@ Modul B (LLM-CAD) lässt eine KI die Fragen eines Entscheidungsbaums aus der Dat
 - Die API ruft nur den Service auf. Logik steht in `service.py` als normale Funktionen.
 - Geld und Mengen sind `Decimal`, nie `float`.
 - Kein Feature ohne Test und Steckbrief (`docs/features/`).
-- Die KI wählt, der Code baut: Die KI liefert nur Antworten auf Knoten aus der Datenbank. Geometrie und Stückliste entstehen nur im Generator.
+- Die KI wählt, der Code baut: Die KI liefert nur Antworten auf Knoten aus der Datenbank. Geometrie und Stückliste entstehen nur im FreeCAD-Bauskript unter `cad/`. Die Stückliste wird aus den Bauteilen des gebauten Modells gelesen, nie separat berechnet.
+- FreeCAD wird nie in den Webserver importiert. Es läuft als eigener Prozess (`freecadcmd`) mit Zeitlimit; Austausch nur über `job.json`/`result.json` (`docs/schnittstellen.md`).
+- Die CAD-Vorlage wird nie überschrieben. Jeder Entwurf bekommt einen eigenen Ordner `data/designs/<id>/`.
+- Tests, die FreeCAD brauchen, tragen `@pytest.mark.freecad`.
 - Was gefragt wird, steht in der Datenbank – nie fest im Code oder Prompt.
 - Maße in Millimeter als ganze Zahl (`int`).
 - Eigene Tabellen von Team B tragen die Vorsilbe `cad_`. Tabellen von Team A werden nur gelesen.
@@ -21,8 +24,11 @@ backend/timbertalk_cad/
 │   ├── designs/
 │   ├── assistant/
 │   └── bom/
-├── generators/      # Parameter → Bauteilliste (ohne CAD)
-├── cad/             # Adapter FreeCAD/CadQuery, Export
+├── cad/             # Dateinamen legt das CAD-Team fest, z. B.:
+│   ├── build_carport.py  # Bauskript: Parameter → FreeCAD-Modell
+│   ├── read_bom.py       # Stückliste aus den Bauteilen des Modells
+│   ├── run_job.py        # Einstieg für freecadcmd: job.json → result.json
+│   └── adapter.py        # vom Backend aufgerufen: startet freecadcmd
 ├── bridge.py        # einzige Stelle, die Team A kennt
 ├── seeds/           # Entscheidungsbäume als YAML
 └── migrations/

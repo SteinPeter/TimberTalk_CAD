@@ -1,0 +1,15 @@
+{
+  "job_version": 1,
+  "ok": false,
+  "freecad_version": "1.1.0",
+  "files": {},
+  "bom": [],
+  "kennwerte": {},
+  "checks": [],
+  "errors": [
+    {
+      "code": "params_invalid",
+      "meldung": "Die lichte Breite von 260 mm ist für 140 mm breite Pfosten zu klein. Sie muss größer als 280 mm sein."
+    }
+  ]
+}
