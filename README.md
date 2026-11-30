@@ -11,6 +11,11 @@ uv run uvicorn timbertalk_cad.main:app --reload  # starten → http://127.0.0.1:
 uv run pytest                                     # testen
 ```
 Der Datenbankpfad steht in `TIMBERTALK_DB_PATH` (siehe `.env.example`, Standard `data/timbertalk.db` relativ zu `backend/`).
+Die App legt diese Datei nie an (sie gehört Team A). Für die Entwicklung ohne Team A einmal eine leere Datei anlegen:
+```
+mkdir -p data && touch data/timbertalk.db
+```
+Beim Start legt die App ihre `cad_`-Tabellen an und lädt die Entscheidungsbäume aus `timbertalk_cad/seeds/`. Ausprobieren: http://127.0.0.1:8000/docs
 
 ## Glossar
 - **Vorlage** – ein Bauteiltyp, den man entwerfen kann (z. B. Carport), mit seinem Entscheidungsbaum.
