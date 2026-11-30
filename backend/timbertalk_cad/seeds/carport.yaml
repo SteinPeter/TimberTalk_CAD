@@ -1,0 +1,665 @@
+# AP-2.5: vorläufiger Schema-Entwurf, keine formale Abnahme / Bauausführung.
+template_id: carport
+schema_version: "0.1.0"
+template_revision: "0.1.0-draft.5"
+status: draft_not_accepted
+locale: de-DE
+title: Carport – Bedarf und Geometrie
+length_unit: mm
+safety:
+  construction_use: false
+  structural_analysis: false
+  notice_de: >-
+    Dieser Entwurf dient der Anforderungserfassung und Modellvorbereitung.
+    Er enthält keine geprüften Tragfähigkeiten und ist keine Bauanleitung.
+  defaults_policy: propose_only
+  missing_value_policy: ask_follow_up
+  bounds_policy: >-
+    Numerische Grenzen mit scope representation_only beschreiben ausschließlich
+    das Datenformat (positive Längen, Anzahlen und nichtnegative Winkel).
+    Sie sind keine zulässigen konstruktiven Bereiche. null bedeutet ungeklärt
+    beziehungsweise ohne festgelegte Grenze, niemals fachlich freigegeben.
+
+# Antworten werden nach node.id gespeichert. parameter ist der stabile Zielname
+# für die spätere Übergabe; Bezeichnungen und Synonyme sind keine API-Schlüssel.
+#
+# Felder für die CAD-Übergabe (seit draft.5, siehe docs/schnittstellen.md):
+# - cad_alias: Alias in der FreeCAD-Tabelle "Params", unter dem der Wert in
+#   job.json -> params steht. null = Knoten ohne Geometrie im CAD-Modell.
+# - asked: false = wird nicht gefragt; das Backend übernimmt default unverändert
+#   in job.json. Fehlt das Feld, gilt asked: true.
+# - cad_supported (je Option): false = das CAD-Modell kann diese Option nicht
+#   bauen. Die Antwort bleibt als Bedarf erfassbar, ein Bau wird abgelehnt.
+# - cad_supported_values: Werte, die das CAD-Modell bauen kann. Ändert die
+#   bounds nicht; andere Werte bleiben als Bedarf erfassbar.
+nodes:
+  - id: intended_use
+    order: 10
+    parameter: intended_use
+    cad_alias: null
+    question_de: Wofür soll der Carport genutzt werden?
+    help_de: >-
+      Wählen Sie aus, ob Sie neben den Stellplätzen
+      zusätzliche Abstellfläche benötigen.
+    type: single_choice
+    options:
+      - {value: vehicle_parking, label_de: Fahrzeuge ohne zusätzliche Abstellfläche unterstellen}
+      - {value: mixed_use, label_de: Fahrzeuge und zusätzliche Abstellfläche}
+    default: vehicle_parking
+    required: true
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Nutzung, synonyms_de: [Verwendungszweck]}
+
+  - id: parking_spaces
+    order: 20
+    parameter: parking_spaces
+    cad_alias: stellplaetze
+    question_de: Wie viele Stellplätze werden benötigt?
+    help_de: >-
+      Für die CAD-Demo leitet das Modell die Pfostenanordnung aus der
+      Stellplatzzahl ab. Ein Stellplatz ergibt vier Pfosten in zwei
+      Außenreihen. Zwei Stellplätze ergeben sechs Pfosten, davon zwei
+      in der Mittelreihe. Andere Anzahlen sind Bedarf für spätere Varianten.
+    type: integer
+    unit: count
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: null
+    required: true
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    cad_supported_values: [1, 2]  # Makro v2 baut nur 4 oder 6 Pfosten
+    terminology: {term_de: Stellplätze, synonyms_de: [Parkplätze, Fahrzeuganzahl]}
+
+  - id: inner_width
+    order: 40
+    parameter: inner_width_mm
+    cad_alias: lichte_breite
+    question_de: Welche lichte Innenbreite zwischen den begrenzenden Bauteilen wird benötigt?
+    help_de: >-
+      Innenmaß, kein Außenmaß. Bei zwei oder mehr Stellplätzen muss die Breite
+      ausdrücklich bestätigt werden; es wird keine Breite aus der Anzahl abgeleitet.
+      Beim v2-Doppelcarport ist hier der lichte Gesamtabstand zwischen den
+      Außenpfosten gefragt. Der Mittelpfosten unterteilt diesen Abstand in zwei Öffnungen.
+    type: integer
+    unit: mm
+    dimension_reference: clear_internal
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: null
+    required: true
+    depends_on: [parking_spaces]
+    visible_if: null
+    required_if: null
+    confirm_if:
+      all: [{node: parking_spaces, operator: gte, value: 2}]
+    terminology: {term_de: lichte Innenbreite, synonyms_de: [Innenbreite, nutzbare Breite]}
+
+  - id: inner_depth
+    order: 50
+    parameter: inner_depth_mm
+    cad_alias: lichte_tiefe
+    question_de: Welche lichte Innentiefe wird benötigt?
+    type: integer
+    unit: mm
+    dimension_reference: clear_internal
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: null
+    required: true
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: lichte Innentiefe, synonyms_de: [Innentiefe, nutzbare Tiefe]}
+
+  - id: inner_clear_height
+    order: 60
+    parameter: inner_clear_height_mm
+    cad_alias: lichte_hoehe
+    question_de: Welche lichte Durchfahrtshöhe muss an der niedrigsten Stelle frei bleiben?
+    help_de: >-
+      Geben Sie die benötigte freie Höhe über dem Boden im Fahrbereich an.
+      Querträger und Kopfbänder können die Durchfahrt einschränken. Die Höhe bis zur
+      Unterkante des vorderen Querträgers ist das Referenzmaß im CAD-Modell.
+    type: integer
+    unit: mm
+    dimension_reference: clear_internal
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: null
+    required: true
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: lichte Durchfahrtshöhe, synonyms_de: [lichte Höhe, Durchfahrtshöhe]}
+
+  # Je Richtung: limited = Begrenzung vorhanden, unlimited = ausdrücklich ohne
+  # Begrenzung in der Bedarfserfassung, null/fehlend = noch nicht beantwortet.
+  # Dies ist eine Nutzerangabe, keine Prüfung öffentlich-rechtlicher Vorgaben.
+  - id: width_limit_status
+    order: 70
+    parameter: width_limit_status
+    cad_alias: null
+    question_de: Ist die verfügbare Außenbreite einschließlich Dachüberständen begrenzt?
+    type: single_choice
+    options:
+      - {value: limited, label_de: Begrenzt – maximale Außenbreite angeben}
+      - {value: unlimited, label_de: Ausdrücklich keine Breitenbegrenzung}
+    default: null
+    required: true
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Breitenbegrenzung, synonyms_de: [seitliche Platzbegrenzung]}
+
+  - id: depth_limit_status
+    order: 71
+    parameter: depth_limit_status
+    cad_alias: null
+    question_de: Ist die verfügbare Außentiefe einschließlich Dachüberständen begrenzt?
+    type: single_choice
+    options:
+      - {value: limited, label_de: Begrenzt – maximale Außentiefe angeben}
+      - {value: unlimited, label_de: Ausdrücklich keine Tiefenbegrenzung}
+    default: null
+    required: true
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Tiefenbegrenzung, synonyms_de: [Platzbegrenzung in der Tiefe]}
+
+  - id: height_limit_status
+    order: 72
+    parameter: height_limit_status
+    cad_alias: null
+    question_de: Ist die zulässige Gesamthöhe bis zum höchsten Dachpunkt begrenzt?
+    type: single_choice
+    options:
+      - {value: limited, label_de: Begrenzt – maximale Gesamthöhe angeben}
+      - {value: unlimited, label_de: Ausdrücklich keine Höhenbegrenzung}
+    default: null
+    required: true
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Höhenbegrenzung, synonyms_de: [Begrenzung der Gesamthöhe]}
+
+  - id: outer_max_width
+    order: 80
+    parameter: outer_max_width_mm
+    cad_alias: null
+    question_de: Welche maximale Außenbreite einschließlich Dachüberständen ist verfügbar?
+    type: integer
+    unit: mm
+    dimension_reference: overall_limit_including_roof
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: null
+    required: false
+    depends_on: [width_limit_status]
+    visible_if:
+      all: [{node: width_limit_status, operator: eq, value: limited}]
+    required_if:
+      all: [{node: width_limit_status, operator: eq, value: limited}]
+    confirm_if: null
+    terminology: {term_de: maximale Außenbreite, synonyms_de: [äußere Breitenbegrenzung]}
+
+  - id: outer_max_depth
+    order: 90
+    parameter: outer_max_depth_mm
+    cad_alias: null
+    question_de: Welche maximale Außentiefe einschließlich Dachüberständen ist verfügbar?
+    type: integer
+    unit: mm
+    dimension_reference: overall_limit_including_roof
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: null
+    required: false
+    depends_on: [depth_limit_status]
+    visible_if:
+      all: [{node: depth_limit_status, operator: eq, value: limited}]
+    required_if:
+      all: [{node: depth_limit_status, operator: eq, value: limited}]
+    confirm_if: null
+    terminology: {term_de: maximale Außentiefe, synonyms_de: [äußere Tiefenbegrenzung]}
+
+  - id: outer_max_height
+    order: 100
+    parameter: outer_max_height_mm
+    cad_alias: null
+    question_de: Welche maximale Gesamthöhe bis zum höchsten Dachpunkt ist verfügbar?
+    type: integer
+    unit: mm
+    dimension_reference: overall_limit_including_roof
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: null
+    required: false
+    depends_on: [height_limit_status]
+    visible_if:
+      all: [{node: height_limit_status, operator: eq, value: limited}]
+    required_if:
+      all: [{node: height_limit_status, operator: eq, value: limited}]
+    confirm_if: null
+    terminology: {term_de: maximale Gesamthöhe, synonyms_de: [äußere Höhenbegrenzung]}
+
+  - id: roof_form
+    order: 110
+    parameter: roof_form
+    cad_alias: null
+    question_de: Welche grundlegende Dachform ist gewünscht?
+    help_de: >-
+      Die erste CAD-Demo mit AP-2.2 v2 unterstützt ein Pultdach mit 5° bei
+      einem Stellplatz oder 25° bei zwei Stellplätzen. Weitere Dachwünsche
+      können in der Bedarfserfassung festgehalten werden, liegen jedoch
+      außerhalb der beiden CAD-Demos. Für die Demo-Übergabe sind nur
+      Pultdach und die Kombinationen 1 Stellplatz mit 5° bzw. 2 Stellplätze
+      mit 25° vorgesehen. Abweichende Wünsche zur Abstimmung markieren und
+      bei der Übergabe nicht stillschweigend auf Demo-Werte ändern.
+    type: single_choice
+    options:
+      # Makro v2 baut nur ein Pultdach (gedrehte Dachplatte auf Sparren).
+      - {value: flat, label_de: Flachdach, cad_supported: false}
+      - {value: mono_pitch, label_de: Pultdach, cad_supported: true}
+      - {value: gable, label_de: Satteldach, cad_supported: false}
+    default: null
+    required: true
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Dachform, synonyms_de: [Dachtyp]}
+
+  - id: roof_pitch
+    order: 120
+    parameter: roof_pitch_deg
+    cad_alias: dachwinkel
+    question_de: Welche Dachneigung in Grad ist gewünscht?
+    help_de: Auch ein Flachdach erhält keine automatisch angenommene Neigung.
+    type: number
+    unit: deg
+    bounds: {minimum: 0, maximum: null, scope: representation_only}
+    default: null
+    required: true
+    depends_on: [roof_form]
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Dachneigung, synonyms_de: [Dachwinkel, Neigungswinkel]}
+
+  - id: ridge_direction
+    order: 130
+    parameter: ridge_direction
+    cad_alias: null
+    question_de: Verläuft der First parallel zur Innenbreite oder zur Innentiefe?
+    type: single_choice
+    options:
+      - {value: along_width, label_de: Parallel zur Innenbreite}
+      - {value: along_depth, label_de: Parallel zur Innentiefe}
+    default: null
+    required: false
+    depends_on: [roof_form]
+    visible_if:
+      all: [{node: roof_form, operator: eq, value: gable}]
+    required_if:
+      all: [{node: roof_form, operator: eq, value: gable}]
+    confirm_if: null
+    terminology: {term_de: Firstrichtung, synonyms_de: [Firstausrichtung]}
+
+  - id: roof_fall_direction
+    order: 140
+    parameter: roof_fall_direction
+    cad_alias: null
+    question_de: In welche Richtung soll das Pultdach abfallen?
+    help_de: Links/rechts/vorne/hinten beziehen sich auf die noch mit Peter festzulegende Modellansicht.
+    type: single_choice
+    options:
+      # Im Makro v2 steigt das Dach nach hinten (+Y), fällt also nach vorne.
+      - {value: front, label_de: Nach vorne, cad_supported: true}
+      - {value: back, label_de: Nach hinten, cad_supported: false}
+      - {value: left, label_de: Nach links, cad_supported: false}
+      - {value: right, label_de: Nach rechts, cad_supported: false}
+    default: null
+    required: false
+    depends_on: [roof_form]
+    visible_if:
+      all: [{node: roof_form, operator: eq, value: mono_pitch}]
+    required_if:
+      all: [{node: roof_form, operator: eq, value: mono_pitch}]
+    confirm_if: null
+    terminology: {term_de: Gefällerichtung, synonyms_de: [Dachgefälle-Richtung]}
+
+  - id: post_section_width
+    order: 160
+    parameter: post_section_width_mm
+    cad_alias: pfosten
+    question_de: Welche erste Querschnittsabmessung der Pfosten ist vorgesehen?
+    help_de: Gewünschte Geometrie; keine Empfehlung eines tragfähigen Querschnitts.
+    # Makro v2 kennt nur quadratische Pfosten (Alias pfosten). Wie zwei Antworten
+    # auf einen Alias abgebildet werden, ist offen (docs/schnittstellen.md).
+    type: integer
+    unit: mm
+    dimension_reference: member_section
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: null
+    required: true
+    depends_on: [parking_spaces]
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Pfostenquerschnitt, synonyms_de: [Stützenquerschnitt]}
+
+  - id: post_section_depth
+    order: 170
+    parameter: post_section_depth_mm
+    cad_alias: pfosten
+    question_de: Welche zweite Querschnittsabmessung der Pfosten ist vorgesehen?
+    type: integer
+    unit: mm
+    dimension_reference: member_section
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: null
+    required: true
+    depends_on: [parking_spaces]
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Pfostenquerschnitt, synonyms_de: [Stützenquerschnitt]}
+
+  - id: beam_section_width
+    order: 180
+    parameter: beam_section_width_mm
+    cad_alias: traeger_tiefe
+    question_de: Welche Querschnittsdicke in Tiefenrichtung ist für den vorderen und hinteren Querträger gewünscht?
+    help_de: Das gemeinsame Maß liegt entlang der Y-Achse des v2-Modells.
+    type: integer
+    unit: mm
+    dimension_reference: member_section
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: null
+    required: true
+    depends_on: [parking_spaces, roof_form]
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Querträgerdicke, synonyms_de: [Querschnittsdicke der Querträger]}
+
+  - id: beam_section_height
+    order: 190
+    parameter: beam_section_height_mm
+    cad_alias: traeger_hoehe
+    question_de: Welche Querschnittshöhe ist für den vorderen und hinteren Querträger gewünscht?
+    help_de: Das gemeinsame Maß liegt entlang der Z-Achse des v2-Modells.
+    type: integer
+    unit: mm
+    dimension_reference: member_section
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: null
+    required: true
+    depends_on: [parking_spaces, roof_form]
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Querträgerhöhe, synonyms_de: [Querschnittshöhe der Querträger]}
+
+  - id: roof_overhang
+    order: 200
+    parameter: roof_overhang_mm
+    cad_alias: dach_ueberstand
+    question_de: Welcher einheitliche horizontale Dachüberstand ist gewünscht?
+    help_de: >-
+      Vorläufige Vereinfachung: gleicher Überstand an allen Seiten, gemessen ab
+      äußerer Pfostenkante. Die genaue Geometriezuordnung muss bestätigt werden.
+    type: integer
+    unit: mm
+    dimension_reference: horizontal_from_outer_post_face
+    bounds: {minimum: 0, maximum: null, scope: representation_only}
+    default: null
+    required: true
+    depends_on: [roof_form, post_section_width, post_section_depth]
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Dachüberstand, synonyms_de: [Überstand]}
+
+  # --- Nicht gefragte Modellwerte (asked: false) ---------------------------
+  # Das CAD-Modell braucht diese Werte, der Zimmerer wird nicht danach gefragt.
+  # default ist der Startwert aus dem Makro v2 (TimberTalk_Gesamt_Carport_Stueckliste_v2)
+  # und wird unverändert in job.json übernommen. So steht kein Maß fest im Code.
+
+  - id: roof_thickness
+    order: 300
+    parameter: roof_thickness_mm
+    cad_alias: dach_dicke
+    asked: false
+    question_de: null
+    label_de: Dachplattendicke
+    help_de: Dicke der schematischen Dachplatte.
+    type: integer
+    unit: mm
+    dimension_reference: member_section
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: 70
+    required: false
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Dachplattendicke, synonyms_de: []}
+
+  - id: rafter_width
+    order: 310
+    parameter: rafter_width_mm
+    cad_alias: sparren_breite
+    asked: false
+    question_de: null
+    label_de: Sparrenbreite
+    help_de: Sparrenbreite quer zur Spannrichtung (X-Achse).
+    type: integer
+    unit: mm
+    dimension_reference: member_section
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: 80
+    required: false
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Sparrenbreite, synonyms_de: []}
+
+  - id: rafter_height
+    order: 320
+    parameter: rafter_height_mm
+    cad_alias: sparren_hoehe
+    asked: false
+    question_de: null
+    label_de: Sparrenhöhe
+    help_de: Sparrenhöhe senkrecht zur Dachneigung.
+    type: integer
+    unit: mm
+    dimension_reference: member_section
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: 160
+    required: false
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Sparrenhöhe, synonyms_de: []}
+
+  - id: rafter_spacing_max
+    order: 330
+    parameter: rafter_spacing_max_mm
+    cad_alias: sparren_abstand_max
+    asked: false
+    question_de: null
+    label_de: maximaler Sparrenabstand
+    help_de: Größter Achsabstand der Sparren; daraus folgt die Sparrenanzahl.
+    type: integer
+    unit: mm
+    dimension_reference: spacing
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: 650
+    required: false
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: maximaler Sparrenabstand, synonyms_de: []}
+
+  - id: knee_brace_reach
+    order: 340
+    parameter: knee_brace_reach_mm
+    cad_alias: kopfband_ausladung
+    asked: false
+    question_de: null
+    label_de: Kopfbandausladung
+    help_de: Ausladung der 45°-Kopfbänder, je horizontal und vertikal.
+    type: integer
+    unit: mm
+    dimension_reference: horizontal_and_vertical_reach
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: 550
+    required: false
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Kopfbandausladung, synonyms_de: []}
+
+  - id: knee_brace_width
+    order: 350
+    parameter: knee_brace_width_mm
+    cad_alias: kopfband_breite
+    asked: false
+    question_de: null
+    label_de: Kopfbandbreite
+    help_de: Kopfbandbreite in Y-Richtung.
+    type: integer
+    unit: mm
+    dimension_reference: member_section
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: 100
+    required: false
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Kopfbandbreite, synonyms_de: []}
+
+  - id: knee_brace_thickness
+    order: 360
+    parameter: knee_brace_thickness_mm
+    cad_alias: kopfband_staerke
+    asked: false
+    question_de: null
+    label_de: Kopfbandstärke
+    help_de: Kopfbandstärke senkrecht zur Diagonalen.
+    type: integer
+    unit: mm
+    dimension_reference: member_section
+    bounds: {minimum: 1, maximum: null, scope: representation_only}
+    default: 100
+    required: false
+    depends_on: []
+    visible_if: null
+    required_if: null
+    confirm_if: null
+    terminology: {term_de: Kopfbandstärke, synonyms_de: []}
+
+plausibility_rules:
+  # Reine notwendige geometrische Bedingungen, keine Tragfähigkeitsnachweise.
+  - id: outer_width_below_inner
+    enabled: true
+    category: geometry
+    severity: warning
+    recheck_on: [width_limit_status, outer_max_width, inner_width]
+    condition:
+      all:
+        - {node: width_limit_status, operator: eq, value: limited}
+        - {node: outer_max_width, operator: lt_node, other_node: inner_width}
+    message_de: Die äußere Breitenbegrenzung ist kleiner als die gewünschte lichte Innenbreite.
+  - id: outer_depth_below_inner
+    enabled: true
+    category: geometry
+    severity: warning
+    recheck_on: [depth_limit_status, outer_max_depth, inner_depth]
+    condition:
+      all:
+        - {node: depth_limit_status, operator: eq, value: limited}
+        - {node: outer_max_depth, operator: lt_node, other_node: inner_depth}
+    message_de: Die äußere Tiefenbegrenzung ist kleiner als die gewünschte lichte Innentiefe.
+  - id: outer_height_below_clear_height
+    enabled: true
+    category: geometry
+    severity: warning
+    recheck_on: [height_limit_status, outer_max_height, inner_clear_height]
+    condition:
+      all:
+        - {node: height_limit_status, operator: eq, value: limited}
+        - {node: outer_max_height, operator: lt_node, other_node: inner_clear_height}
+    message_de: Die maximale Gesamthöhe ist kleiner als die gewünschte lichte Durchfahrtshöhe.
+  - id: unusual_timber_sections
+    enabled: false
+    category: timber_expert
+    severity: warning
+    recheck_on: [post_section_width, post_section_depth, beam_section_width, beam_section_height]
+    condition: null
+    message_de: Fachlicher Querschnittshinweis noch nicht verfügbar; keine positive Bewertung möglich.
+    pending_review: {owner: Ahmad, status: pending, topic: timber_section_ranges}
+  - id: unusual_spans
+    enabled: false
+    category: timber_expert
+    severity: warning
+    recheck_on: [inner_width, inner_depth, parking_spaces, beam_section_width, beam_section_height, roof_form]
+    condition: null
+    message_de: Fachlicher Spannweitenhinweis noch nicht verfügbar; keine positive Bewertung möglich.
+    pending_review: {owner: Ahmad, status: pending, topic: span_guidance}
+
+pending_expert_inputs:
+  - id: timber_section_ranges
+    owner: Ahmad
+    status: pending
+    minimum: null
+    maximum: null
+    details_de: Fachlich begründete ungewöhnliche Querschnitte und zulässiger Kontext für LB-13-Hinweise.
+  - id: span_guidance
+    owner: Ahmad
+    status: pending
+    thresholds: null
+    details_de: Spannweitenbegriff, Bezugspunkte und qualitative Warnregeln; keine statische Berechnung.
+  - id: roof_pitch_ranges
+    owner: Ahmad
+    status: pending
+    minimum: null
+    maximum: null
+    details_de: Dachformabhängige sinnvolle Neigungen, Dachaufbau und erforderliche Kontextangaben.
+  - id: loads_and_material_context
+    owner: Ahmad
+    status: pending
+    values: null
+    details_de: Holzqualität, Dachaufbau und gegebenenfalls Lastkontext fachlich bestimmen; keine Annahmen hinterlegt.
+  - id: terminology_and_geometry
+    owner: Ahmad
+    status: pending
+    values: null
+    details_de: >-
+      Abishek bestätigte am 20.11.2026 für AP-2.2 v2 die vorderen und hinteren
+      Querträger (B12: Höhe in Z, B13: Dicke in Y), vier Pfosten bei einem
+      Stellplatz und sechs bei zwei Stellplätzen, die Unterscheidung zwischen
+      lichter Durchfahrtshöhe und Referenzhöhe an der Unterkante des vorderen
+      Querträgers (B10) sowie das Demo-Pultdach mit 5° bei einem und 25° bei
+      zwei Stellplätzen. Ahmads fachliche Prüfung der übrigen Begriffe,
+      der geometrischen Bezugspunkte (einschließlich Dachüberstand und
+      durchfahrbarem Bereich) und der Holzbauregeln steht noch aus.
+  - id: backend_generator_contract
+    owner: Peter
+    status: pending
+    values: null
+    details_de: >-
+      B1-Speicherformat, Modellachsen, Pflichtfelder des CAD-Bauskripts, Versionsbindung
+      und Übergabe freigeben. Entwurf des Vertrags (job.json/result.json): docs/schnittstellen.md.

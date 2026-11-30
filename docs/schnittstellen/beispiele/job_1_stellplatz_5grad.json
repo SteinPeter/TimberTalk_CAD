@@ -1,0 +1,31 @@
+{
+  "job_version": 1,
+  "design_id": 41,
+  "template": "carport",
+  "template_revision": "0.1.0-draft.5",
+  "params": {
+    "stellplaetze": 1,
+    "lichte_breite": 3200,
+    "lichte_tiefe": 5000,
+    "lichte_hoehe": 2500,
+    "dachwinkel": 5,
+    "pfosten": 140,
+    "traeger_tiefe": 140,
+    "traeger_hoehe": 220,
+    "dach_ueberstand": 250,
+    "dach_dicke": 70,
+    "sparren_breite": 80,
+    "sparren_hoehe": 160,
+    "sparren_abstand_max": 650,
+    "kopfband_ausladung": 550,
+    "kopfband_breite": 100,
+    "kopfband_staerke": 100
+  },
+  "outputs": [
+    "fcstd",
+    "csv",
+    "pdf",
+    "glb"
+  ],
+  "out_dir": "/srv/timbertalk/backend/data/designs/41"
+}
