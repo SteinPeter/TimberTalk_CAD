@@ -16,7 +16,7 @@ Modul B (LLM-CAD) lässt eine KI die Fragen eines Entscheidungsbaums aus der Dat
 - Bezeichner auf Englisch, Kommentare und Doku auf Deutsch.
 - Funktionen statt Klassen, wo es geht. Keine versteckte Magie (keine Events, keine eigenen Dekoratoren).
 
-## Ziel-Ordnerstruktur (noch nicht anlegen)
+## Ziel-Ordnerstruktur (Ordner erst mit ihrem Feature anlegen)
 ```
 backend/timbertalk_cad/
 ├── features/

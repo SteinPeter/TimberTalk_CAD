@@ -16,11 +16,13 @@
       "options": [
         {
           "value": "vehicle_parking",
-          "label_de": "Fahrzeuge ohne zusätzliche Abstellfläche unterstellen"
+          "label_de": "Fahrzeuge ohne zusätzliche Abstellfläche unterstellen",
+          "cad_supported": true
         },
         {
           "value": "mixed_use",
-          "label_de": "Fahrzeuge und zusätzliche Abstellfläche"
+          "label_de": "Fahrzeuge und zusätzliche Abstellfläche",
+          "cad_supported": true
         }
       ],
       "default": "vehicle_parking",
@@ -38,12 +40,12 @@
         "minimum": 1,
         "maximum": null
       },
-      "default": null,
       "required": true,
       "cad_supported_values": [
         1,
         2
       ],
+      "default": null,
       "term_de": "Stellplätze"
     },
     {
@@ -57,8 +59,8 @@
         "minimum": 1,
         "maximum": null
       },
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "lichte Innenbreite"
     },
     {
@@ -71,8 +73,8 @@
         "minimum": 1,
         "maximum": null
       },
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "lichte Innentiefe"
     },
     {
@@ -86,8 +88,8 @@
         "minimum": 1,
         "maximum": null
       },
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "lichte Durchfahrtshöhe"
     },
     {
@@ -98,15 +100,17 @@
       "options": [
         {
           "value": "limited",
-          "label_de": "Begrenzt – maximale Außenbreite angeben"
+          "label_de": "Begrenzt – maximale Außenbreite angeben",
+          "cad_supported": true
         },
         {
           "value": "unlimited",
-          "label_de": "Ausdrücklich keine Breitenbegrenzung"
+          "label_de": "Ausdrücklich keine Breitenbegrenzung",
+          "cad_supported": true
         }
       ],
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "Breitenbegrenzung"
     },
     {
@@ -117,15 +121,17 @@
       "options": [
         {
           "value": "limited",
-          "label_de": "Begrenzt – maximale Außentiefe angeben"
+          "label_de": "Begrenzt – maximale Außentiefe angeben",
+          "cad_supported": true
         },
         {
           "value": "unlimited",
-          "label_de": "Ausdrücklich keine Tiefenbegrenzung"
+          "label_de": "Ausdrücklich keine Tiefenbegrenzung",
+          "cad_supported": true
         }
       ],
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "Tiefenbegrenzung"
     },
     {
@@ -136,15 +142,17 @@
       "options": [
         {
           "value": "limited",
-          "label_de": "Begrenzt – maximale Gesamthöhe angeben"
+          "label_de": "Begrenzt – maximale Gesamthöhe angeben",
+          "cad_supported": true
         },
         {
           "value": "unlimited",
-          "label_de": "Ausdrücklich keine Höhenbegrenzung"
+          "label_de": "Ausdrücklich keine Höhenbegrenzung",
+          "cad_supported": true
         }
       ],
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "Höhenbegrenzung"
     },
     {
@@ -157,8 +165,8 @@
         "minimum": 1,
         "maximum": null
       },
-      "default": null,
       "required": false,
+      "default": null,
       "term_de": "maximale Außenbreite"
     },
     {
@@ -171,8 +179,8 @@
         "minimum": 1,
         "maximum": null
       },
-      "default": null,
       "required": false,
+      "default": null,
       "term_de": "maximale Außentiefe"
     },
     {
@@ -185,8 +193,8 @@
         "minimum": 1,
         "maximum": null
       },
-      "default": null,
       "required": false,
+      "default": null,
       "term_de": "maximale Gesamthöhe"
     },
     {
@@ -212,8 +220,8 @@
           "cad_supported": false
         }
       ],
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "Dachform"
     },
     {
@@ -227,8 +235,8 @@
         "minimum": 0,
         "maximum": null
       },
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "Dachneigung"
     },
     {
@@ -239,15 +247,17 @@
       "options": [
         {
           "value": "along_width",
-          "label_de": "Parallel zur Innenbreite"
+          "label_de": "Parallel zur Innenbreite",
+          "cad_supported": true
         },
         {
           "value": "along_depth",
-          "label_de": "Parallel zur Innentiefe"
+          "label_de": "Parallel zur Innentiefe",
+          "cad_supported": true
         }
       ],
-      "default": null,
       "required": false,
+      "default": null,
       "term_de": "Firstrichtung"
     },
     {
@@ -278,8 +288,8 @@
           "cad_supported": false
         }
       ],
-      "default": null,
       "required": false,
+      "default": null,
       "term_de": "Gefällerichtung"
     },
     {
@@ -293,8 +303,8 @@
         "minimum": 1,
         "maximum": null
       },
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "Pfostenquerschnitt"
     },
     {
@@ -307,8 +317,8 @@
         "minimum": 1,
         "maximum": null
       },
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "Pfostenquerschnitt"
     },
     {
@@ -322,8 +332,8 @@
         "minimum": 1,
         "maximum": null
       },
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "Querträgerdicke"
     },
     {
@@ -337,8 +347,8 @@
         "minimum": 1,
         "maximum": null
       },
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "Querträgerhöhe"
     },
     {
@@ -352,8 +362,8 @@
         "minimum": 0,
         "maximum": null
       },
-      "default": null,
       "required": true,
+      "default": null,
       "term_de": "Dachüberstand"
     }
   ]

@@ -8,6 +8,7 @@ Aus einer `job.json` entstehen ohne Oberfläche ein FreeCAD-Modell, die Stückli
 - FCStd, CSV und PDF herunterladen.
 
 ## Abnahme
+- [ ] Aus einem vollständigen Entwurf (B01) entsteht eine `job.json`, die den Beispieldateien entspricht (alle Aliase, nicht gefragte Werte aus `fixed_values`). *(aus B01 hierher verschoben)*
 - [ ] `freecadcmd` mit `cad/`-Einstieg und `docs/schnittstellen/beispiele/job_1_stellplatz_5grad.json` schreibt `carport.FCStd`, `stueckliste.csv`, `stueckliste.pdf` und `result.json` in `out_dir`, ohne Oberfläche.
 - [ ] Die `bom` in `result.json` für 1 Stellplatz / 5° stimmt mit `result_ok_1_stellplatz.json` überein (Bauteile, Querschnitte, Längen, Anzahlen; Volumen auf 6 Stellen).
 - [ ] Für 2 Stellplätze / 25°: 6 Pfosten, 8 Kopfbänder, 12 Sparren, hinterer Pfosten 4897 mm.

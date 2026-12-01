@@ -1,0 +1,63 @@
+"""Gemeinsame Test-Hilfen: eigene temporäre SQLite-Datei je Test, nie die echte Datenbank."""
+
+import copy
+from pathlib import Path
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+from timbertalk_cad.main import app
+
+CARPORT_YAML = Path(__file__).resolve().parent / "seeds" / "carport.yaml"
+
+
+@pytest.fixture
+def db_file(tmp_path, monkeypatch) -> Path:
+    """Leere SQLite-Datei; TIMBERTALK_DB_PATH zeigt darauf."""
+    path = tmp_path / "test.db"
+    path.touch()
+    monkeypatch.setenv("TIMBERTALK_DB_PATH", str(path))
+    return path
+
+
+@pytest.fixture
+def client(db_file) -> TestClient:
+    """App mit Start-Ablauf: Migrationen laufen, carport.yaml ist geladen."""
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def carport() -> dict:
+    """Frische Kopie des Carport-Baums als dict (darf im Test verändert werden)."""
+    return copy.deepcopy(_carport_cache())
+
+
+_cache: dict = {}
+
+
+def _carport_cache() -> dict:
+    if "carport" not in _cache:
+        _cache["carport"] = yaml.safe_load(CARPORT_YAML.read_text(encoding="utf-8"))
+    return _cache["carport"]
+
+
+# Antworten der beiden Demo-Fälle (docs/schnittstellen/beispiele/job_*.json).
+COMMON_ANSWERS = {
+    "intended_use": "vehicle_parking",
+    "inner_depth": 5000,
+    "inner_clear_height": 2500,
+    "width_limit_status": "unlimited",
+    "depth_limit_status": "unlimited",
+    "height_limit_status": "unlimited",
+    "roof_form": "mono_pitch",
+    "roof_fall_direction": "front",
+    "post_section_width": 140,
+    "post_section_depth": 140,
+    "beam_section_width": 140,
+    "beam_section_height": 220,
+    "roof_overhang": 250,
+}
+DEMO_ONE = {**COMMON_ANSWERS, "parking_spaces": 1, "inner_width": 3200, "roof_pitch": 5}
+DEMO_TWO = {**COMMON_ANSWERS, "parking_spaces": 2, "inner_width": 6200, "roof_pitch": 25}

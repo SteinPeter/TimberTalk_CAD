@@ -1,6 +1,6 @@
 # Schnittstellen Modul B
 
-Stand: job_version 1, template_revision `0.1.0-draft.5`. Entwurf, gilt ab B01 als Vertrag zwischen Backend, CAD-Team und Frontend-Team.
+Stand: job_version 1, template_revision `0.1.0-draft.5`. Abschnitt 3 (GET /templates, /designs, PUT answers) ist mit B01 gebaut; der Rest ist Vertrag für B02/B03.
 
 ```
 Frontend ──HTTP /api/cad──▶ Backend ──job.json──▶ freecadcmd (cad/) ──result.json──▶ Backend
@@ -122,46 +122,71 @@ Alle Antworten JSON (außer Dateien). Fehler haben immer dieses Format:
 { "errors": [ { "node": "inner_width", "code": "below_minimum", "meldung": "Die lichte Innenbreite muss mindestens 1 mm betragen." } ] }
 ```
 
-`node` ist die Knoten-ID oder `null`, wenn der Fehler keinen Knoten betrifft. Warnungen haben dasselbe Format.
+`node` ist die Knoten-ID oder `null`, wenn der Fehler keinen einzelnen Knoten betrifft (z. B. Plausibilitätsregeln, fehlende Datenbank). Warnungen haben dasselbe Format.
+Ausnahme: Ist der Anfrage-Körper kein gültiges JSON in der erwarteten Form, antwortet FastAPI mit `422` und seinem eigenen Format `{"detail": […]}`.
 
-Die Bedingungen `visible_if`, `required_if`, `confirm_if` und die `plausibility_rules` wertet **nur das Backend** aus. Das Frontend zeigt die Knoten aus `visible_nodes` in der Reihenfolge von `order`.
+Allgemeine Fehler: `503 db_missing` (Datenbank-Datei fehlt; sie wird nie angelegt), `404 template_not_found`, `404 not_found` (Entwurf).
 
-Codes für Antwortfehler: `unknown_node`, `wrong_type`, `below_minimum`, `above_maximum`, `invalid_option`, `required_missing`, `confirmation_required`. Warnungen: Regel-ID aus `plausibility_rules` (z. B. `outer_width_below_inner`) und `cad_not_supported`.
+Die Bedingungen `visible_if`, `required_if`, `confirm_if` und die `plausibility_rules` wertet **nur das Backend** aus. Das Frontend zeigt die Knoten aus `visible_nodes` in dieser Reihenfolge (nach `order` sortiert).
+
+**Regeln der Prüfung** (`features/designs/rules.py`):
+- Eine Antwort **zählt**, wenn ihr Knoten sichtbar ist, der Wert gültig ist und sie, falls `confirm_if` zutrifft, bestätigt ist. Nur zählende Antworten gehen in Bedingungen und Plausibilitätsregeln ein. Fehlt ein Wert, ist eine Bedingung nicht erfüllt.
+- **Unsichtbare Knoten**: Antworten bleiben gespeichert, zählen aber nicht und erzeugen die Warnung `hidden_answer_ignored` (auch bei ungültigem Wert kein Fehler).
+- **Standardwerte** gefragter Knoten sind nur Vorschläge (`defaults_policy: propose_only`); sie zählen erst, wenn das Frontend sie als Antwort mitschickt. Nicht gefragte Knoten (`asked: false`) bekommen beim Anlegen des Entwurfs ihren Standardwert mit Quelle „Standard“ und stehen in `fixed_values`.
+- **Typen**: `integer` → ganze Zahl (auch `3200.0` oder `"3200"`, nicht `3200.5`); `number` → Dezimalzahl, intern `Decimal` (auch `"5,5"`); `single_choice` → einer der `value` der Optionen. `true`/`false` sind keine Zahlen.
+- **Grenzen** `minimum`/`maximum` gelten einschließlich; `null` = keine Grenze.
+- **Operatoren** in Bedingungen: `all` (alle Teile erfüllt), `eq` (gleich `value`), `gte` (größer oder gleich `value`, nur Zahlen), `lt_node` (kleiner als der Wert von `other_node`, nur Zahlen). Andere Operatoren lehnt das Laden der YAML ab.
+- `depends_on` wird nur gespeichert, nicht ausgewertet; Sichtbarkeit steuert allein `visible_if`.
+
+Codes für Fehler: `unknown_node`, `not_asked` (Antwort auf nicht gefragten Knoten), `wrong_type`, `below_minimum`, `above_maximum`, `invalid_option`, `required_missing`, `confirmation_required`.
+Codes für Warnungen: `cad_not_supported`, `hidden_answer_ignored` und die Regel-ID aus `plausibility_rules` (z. B. `outer_width_below_inner`, mit `node: null`).
 
 ### GET /templates/carport
-Fragebogen zur Vorlage: nur gefragte Knoten, ohne Bedingungen und ohne CAD-Aliase. Vollständiges Beispiel: [`template_carport.json`](schnittstellen/beispiele/template_carport.json).
+Fragebogen der aktuellen Revision: nur gefragte Knoten, ohne Bedingungen und ohne CAD-Aliase. Jede Option hat `cad_supported` (`true`, wenn die YAML nichts angibt). Vollständiges Beispiel: [`template_carport.json`](schnittstellen/beispiele/template_carport.json) – ein Test stellt sicher, dass es der echten Antwort entspricht.
 
 ```json
 200
 { "template_id": "carport", "template_revision": "0.1.0-draft.5", "status": "draft_not_accepted",
-  "title": "Carport – Bedarf und Geometrie", "notice_de": "Dieser Entwurf dient …",
+  "title": "Carport – Bedarf und Geometrie", "locale": "de-DE", "length_unit": "mm", "notice_de": "Dieser Entwurf dient …",
   "nodes": [ { "id": "parking_spaces", "order": 20, "question_de": "Wie viele Stellplätze werden benötigt?",
                "type": "integer", "unit": "count", "bounds": {"minimum": 1, "maximum": null},
                "default": null, "required": true, "cad_supported_values": [1, 2], "term_de": "Stellplätze" }, … ] }
 ```
 
 ### POST /designs
+Legt einen Entwurf zur aktuellen Revision an. Antwort wie bei GET /designs/{id}.
 ```json
 → { "template_id": "carport" }
 201
-{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.5",
-  "answers": {}, "confirmations": [], "build": null }
+{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.5", "status": "draft",
+  "created_at": "2026-12-01T09:00:00+00:00", "updated_at": "2026-12-01T09:00:00+00:00",
+  "answers": {}, "confirmations": [],
+  "fixed_values": { "roof_thickness": 70, "rafter_width": 80, "rafter_height": 160, "rafter_spacing_max": 650,
+                    "knee_brace_reach": 550, "knee_brace_width": 100, "knee_brace_thickness": 100 },
+  "visible_nodes": ["intended_use", "parking_spaces", "…"],
+  "errors": [ { "node": "intended_use", "code": "required_missing",
+                "meldung": "Bitte beantworten Sie noch: Wofür soll der Carport genutzt werden?" }, … ],
+  "warnings": [], "complete": false, "build": null }
 ```
 
 ### GET /designs/{id}
+Wie POST, mit den gespeicherten Antworten und dem Prüfergebnis. Ungültig gespeicherte Werte kommen als Text zurück (z. B. `"breit"`), gültige im Typ des Knotens. Ein Entwurf wird immer gegen den Baum **seiner** `template_revision` geprüft.
 ```json
 200
-{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.5",
-  "answers": { "parking_spaces": 1, "inner_width": 3200, "…": "…" }, "confirmations": [],
-  "build": { "status": "ok", "built_at": "2026-12-10T14:03:12Z",
-             "files": ["fcstd", "csv", "pdf", "glb"], "errors": [] } }
+{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.5", "status": "draft",
+  "created_at": "…", "updated_at": "…",
+  "answers": { "parking_spaces": 1, "inner_width": 3200, "roof_pitch": 5, "…": "…" }, "confirmations": [],
+  "fixed_values": { "roof_thickness": 70, "…": "…" },
+  "visible_nodes": ["…"], "errors": [], "warnings": [], "complete": true,
+  "build": null }
 ```
-`build.status`: `null` (nie gebaut), `ok`, `failed`. Fehlt der Entwurf: `404` mit `{"errors":[{"node":null,"code":"not_found","meldung":"Entwurf 41 gibt es nicht."}]}`.
+`status`: `draft` oder `confirmed` (Bestätigen kommt mit einem späteren Feature). `build` ist bis B02 immer `null`; ab B02: `{ "status": "ok" | "failed", "built_at": "…", "files": ["fcstd", "csv", "pdf", "glb"], "errors": [] }`.
 
 ### PUT /designs/{id}/answers
-Ersetzt alle Antworten. `confirmations` listet Knoten, deren Wert der Nutzer ausdrücklich bestätigt hat (`confirm_if`).
+Ersetzt **alle** Antworten des Nutzers (nicht gesendete werden gelöscht). `null` als Wert = keine Antwort. `confirmations` listet Knoten, deren **mitgesendeten** Wert der Nutzer ausdrücklich bestätigt (`confirm_if`); ändert sich der Wert, muss das Frontend die Bestätigung neu einholen.
 ```json
-→ { "answers": { "intended_use": "vehicle_parking", "parking_spaces": 2, "inner_width": 6200, "roof_form": "gable" },
+→ { "answers": { "intended_use": "vehicle_parking", "parking_spaces": 2, "inner_width": 6200, "roof_form": "gable",
+                 "roof_fall_direction": "front" },
     "confirmations": [] }
 200
 { "visible_nodes": ["intended_use", "parking_spaces", "inner_width", "inner_depth", "inner_clear_height",
@@ -169,13 +194,16 @@ Ersetzt alle Antworten. `confirmations` listet Knoten, deren Wert der Nutzer aus
                     "roof_pitch", "ridge_direction", "post_section_width", "post_section_depth",
                     "beam_section_width", "beam_section_height", "roof_overhang"],
   "errors": [ { "node": "inner_width", "code": "confirmation_required",
-                "meldung": "Bitte bestätigen Sie die lichte Innenbreite für 2 Stellplätze." },
-              { "node": "inner_depth", "code": "required_missing", "meldung": "Bitte geben Sie die lichte Innentiefe an." } ],
+                "meldung": "Lichte Innenbreite: Bitte bestätigen Sie 6200 mm ausdrücklich." },
+              { "node": "inner_depth", "code": "required_missing",
+                "meldung": "Bitte beantworten Sie noch: Welche lichte Innentiefe wird benötigt?" }, … ],
   "warnings": [ { "node": "roof_form", "code": "cad_not_supported",
-                  "meldung": "Ein Satteldach wird erfasst, kann im CAD-Modell aber noch nicht gebaut werden." } ],
+                  "meldung": "Dachform: „Satteldach“ wird als Wunsch festgehalten, kann im CAD-Modell aber noch nicht gebaut werden." },
+                { "node": "roof_fall_direction", "code": "hidden_answer_ignored",
+                  "meldung": "Gefällerichtung: Diese Antwort zählt nicht, weil die Frage bei Ihren übrigen Antworten nicht gestellt wird." } ],
   "complete": false }
 ```
-Antworten werden auch mit Fehlern gespeichert. `complete` ist `true`, wenn `errors` leer ist. Antworten auf unsichtbare Knoten werden ignoriert und nicht an CAD übergeben.
+Ungültige Werte werden gespeichert und als Fehler gemeldet. Antworten auf unbekannte oder nicht gefragte Knoten werden **nicht** gespeichert; ihr Fehler (`unknown_node`, `not_asked`) steht nur in dieser Antwort, nicht in einem späteren GET. `complete` ist `true`, wenn `errors` leer ist. Warnungen blockieren nicht.
 
 ### POST /designs/{id}/build
 Baut synchron (Zeitlimit siehe offener Punkt 5). Voraussetzung: `complete` und keine Warnung `cad_not_supported`.
@@ -221,6 +249,7 @@ Unbekannte `art`: `404` `unknown_file_type`; noch nicht gebaut: `404` `not_built
 - Solange `status: draft_not_accepted`: `0.1.0-draft.N`, bei jeder Änderung an der YAML `N + 1`.
 - Nach Abnahme `MAJOR.MINOR.PATCH`: PATCH für Texte (Fragen, Hilfen), MINOR für neue Knoten, Optionen oder Aliase, MAJOR für Entfernen oder Umbenennen von Knoten, Optionen oder Aliasen und für geänderte Einheiten.
 - Jeder Entwurf speichert die `template_revision`, mit der er beantwortet wurde; sie geht unverändert in `job.json`.
+- Beim Start wird jede Revision als eigene Zeile in `cad_template` gespeichert (mit eigenen Knoten). Neue Revision → zusätzlich laden und als aktuell markieren; gleiche Revision, gleicher Inhalt → nichts tun; gleiche Revision, **anderer Inhalt** → der Start bricht ab mit „Bitte template_revision in der YAML erhöhen“. Kommentare in der YAML zählen nicht als Inhalt.
 - Ändert sich ein `cad_alias`, ändern sich auch die Beispiel-`job.json` (der Konsistenztest erzwingt das).
 
 ## 5. Hinweise ans CAD-Team (aus der Prüfung des Makros v2)
