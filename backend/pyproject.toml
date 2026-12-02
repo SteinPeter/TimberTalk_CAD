@@ -27,3 +27,6 @@ timbertalk_cad = ["seeds/*.yaml", "migrations/*.sql"]
 [tool.pytest.ini_options]
 testpaths = ["timbertalk_cad"]
 python_files = ["test_*.py"]
+markers = [
+    "freecad: braucht freecadcmd; wird übersprungen, wenn FreeCAD nicht gefunden wird (TIMBERTALK_FREECADCMD)",
+]

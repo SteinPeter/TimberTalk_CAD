@@ -19,6 +19,12 @@ Aus einer `job.json` entstehen ohne Oberfläche ein FreeCAD-Modell, die Stückli
 - [ ] `POST /api/cad/designs/{id}/build`, `GET …/bom` und `GET …/files/{fcstd|csv|pdf}` arbeiten wie in `docs/schnittstellen.md`.
 - [ ] Tests mit FreeCAD tragen `@pytest.mark.freecad`; ohne FreeCAD bleibt `pytest` grün (Adapter-Tests mit Platzhalter-`result.json`).
 
+## Vorarbeiten (chore/teamstart-woche1)
+- `GET …/designs/{id}/bom` und `GET …/designs/{id}/files/{art}` gibt es als **Platzhalter** in `features/designs/api.py` (`not_found`, `unknown_file_type`, sonst immer `not_built`). B02 ersetzt sie durch die echte Logik; `service.is_built()` ist die Stelle dafür. `POST /build` kommt erst mit B02.
+- `settings.py` kennt `freecadcmd` (`TIMBERTALK_FREECADCMD`, leer = auf dem PATH suchen) und `designs_dir` (`TIMBERTALK_DESIGNS_DIR`, Standard `data/designs`); `find_freecadcmd()` liefert den Pfad oder `None`. Die Ordner legt B02 an.
+- Tests mit `@pytest.mark.freecad` werden ohne FreeCAD automatisch übersprungen (`conftest.py`).
+- Verschiedene Werte für einen gemeinsamen `cad_alias` (Pfosten, offener Punkt 1) ergeben schon die Warnung `cad_not_supported`; der Bau muss sie ablehnen wie jede `cad_not_supported`.
+
 ## Nicht dabei
 - KI
 - GLB-Export und 3D-Ansicht (B03)

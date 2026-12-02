@@ -8,8 +8,35 @@ import yaml
 from fastapi.testclient import TestClient
 
 from timbertalk_cad.main import app
+from timbertalk_cad.settings import find_freecadcmd
 
 CARPORT_YAML = Path(__file__).resolve().parent / "seeds" / "carport.yaml"
+
+
+# --- Tests mit FreeCAD ----------------------------------------------------------
+
+
+def freecad_skip_reason() -> str | None:
+    """Grund zum Überspringen der FreeCAD-Tests oder None, wenn freecadcmd gefunden wird."""
+    if find_freecadcmd() is not None:
+        return None
+    return (
+        "FreeCAD nicht gefunden: TIMBERTALK_FREECADCMD setzen oder freecadcmd auf den PATH legen "
+        "(siehe README, Abschnitt „FreeCAD“)."
+    )
+
+
+def pytest_collection_modifyitems(config, items):
+    """Tests mit @pytest.mark.freecad werden übersprungen, wenn freecadcmd fehlt."""
+    reason = freecad_skip_reason()
+    if reason is None:
+        return
+    for item in items:
+        if "freecad" in item.keywords:
+            item.add_marker(pytest.mark.skip(reason=reason))
+
+
+# --- Datenbank und App -----------------------------------------------------------
 
 
 @pytest.fixture

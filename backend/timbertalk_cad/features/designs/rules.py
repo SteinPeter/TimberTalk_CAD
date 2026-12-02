@@ -12,6 +12,9 @@ Regeln:
 - Nicht gefragte Knoten (asked: false) zählen immer mit ihrem gespeicherten
   Wert bzw. dem Standardwert.
 - Standardwerte gefragter Knoten sind nur Vorschläge und zählen nicht.
+- Haben mehrere zählende Antworten denselben cad_alias, aber verschiedene
+  Werte, gibt es die Warnung cad_not_supported (job.json trägt je Alias
+  nur einen Wert).
 """
 
 from decimal import Decimal
@@ -92,6 +95,42 @@ def cad_support_warning(node: dict, value) -> dict | None:
     allowed = " oder ".join(show(node, v) for v in supported)
     text = f"{show(node, value)} wird als Wunsch festgehalten, das CAD-Modell baut bisher nur {allowed}."
     return problem(node["id"], "cad_not_supported", f"{term(node)}: {text}")
+
+
+def show_together(node: dict, values: list) -> str:
+    """Mehrere Werte eines Maßes: „140 × 160 mm“ (Einheit nur einmal am Ende)."""
+    unit_text = show(node, 0)[1:]  # Einheit, wie show() sie schreibt, z. B. " mm"
+    return " × ".join(show(node, value).removesuffix(unit_text) for value in values) + unit_text
+
+
+def shared_alias_warnings(nodes: list[dict], effective) -> list[dict]:
+    """Warnung, wenn Knoten mit demselben cad_alias verschiedene zählende Werte haben.
+
+    job.json kann je Alias nur einen Wert tragen (offener Punkt 1, z. B. pfosten).
+    Die Warnung hängt am ersten Knoten, dessen Wert abweicht.
+    """
+    by_alias: dict[str, list[dict]] = {}
+    for node in sorted(nodes, key=lambda n: n["order"]):
+        if node.get("cad_alias") and effective(node["id"]) is not None:
+            by_alias.setdefault(node["cad_alias"], []).append(node)
+    warnings = []
+    for sharing in by_alias.values():
+        values = [effective(node["id"]) for node in sharing]
+        differing = next((node for node, value in zip(sharing, values) if value != values[0]), None)
+        if differing is None:
+            continue
+        first = sharing[0]
+        terms = " / ".join(dict.fromkeys(term(node) for node in sharing))
+        if first["type"] == "single_choice":
+            wished = " / ".join(show(first, value) for value in values)
+            same = show(first, values[0])
+        else:
+            # Die Knoten haben laut Prüfung der YAML dieselbe Einheit.
+            wished = show_together(first, values)
+            same = show_together(first, [values[0]] * len(values))
+        text = f"{wished} wird als Wunsch festgehalten, das CAD-Modell baut bisher nur gleiche Werte (z. B. {same})."
+        warnings.append(problem(differing["id"], "cad_not_supported", f"{terms}: {text}"))
+    return warnings
 
 
 # --- Entwurf -------------------------------------------------------------------
@@ -195,6 +234,8 @@ def evaluate(tree: dict, answers: dict[str, dict]) -> dict:
         warning = cad_support_warning(node, value)
         if warning:
             warnings.append(warning)
+
+    warnings += shared_alias_warnings(tree["nodes"], effective)
 
     for rule in tree.get("plausibility_rules") or []:
         # Nur aktive Regeln mit Bedingung; Regeln gegen CAD-Kennwerte kommen mit B02.

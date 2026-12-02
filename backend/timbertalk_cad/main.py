@@ -3,6 +3,7 @@
 Start (im Ordner backend/): uvicorn timbertalk_cad.main:app --reload
 """
 
+import mimetypes
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,6 +17,9 @@ from timbertalk_cad.features.templates.api import router as templates_router
 from timbertalk_cad.features.templates.service import load_seeds_at_startup
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
+
+# Python 3.12 kennt .glb nur über /etc/mime.types (fehlt z. B. unter Windows).
+mimetypes.add_type("model/gltf-binary", ".glb")
 
 # Alle Endpunkte von Modul B liegen in diesem Router,
 # damit Team A ihn später in seine App einbinden kann.
