@@ -1,6 +1,6 @@
 # Schnittstellen Modul B
 
-Stand: job_version 1, template_revision `0.1.0-draft.5`. Abschnitt 3 (GET /templates, /designs, PUT answers) ist mit B01 gebaut; der Rest ist Vertrag für B02/B03.
+Stand: job_version 1, template_revision `0.1.0-draft.5`. Abschnitt 3 (GET /templates, /designs, PUT answers) ist mit B01 gebaut. GET …/bom und …/files/{art} gibt es als Platzhalter, die nur den Fall „noch nicht gebaut“ beantworten. Der Rest ist Vertrag für B02/B03.
 
 ```
 Frontend ──HTTP /api/cad──▶ Backend ──job.json──▶ freecadcmd (cad/) ──result.json──▶ Backend
@@ -137,9 +137,10 @@ Die Bedingungen `visible_if`, `required_if`, `confirm_if` und die `plausibility_
 - **Grenzen** `minimum`/`maximum` gelten einschließlich; `null` = keine Grenze.
 - **Operatoren** in Bedingungen: `all` (alle Teile erfüllt), `eq` (gleich `value`), `gte` (größer oder gleich `value`, nur Zahlen), `lt_node` (kleiner als der Wert von `other_node`, nur Zahlen). Andere Operatoren lehnt das Laden der YAML ab.
 - `depends_on` wird nur gespeichert, nicht ausgewertet; Sichtbarkeit steuert allein `visible_if`.
+- **Gemeinsamer `cad_alias`**: Haben mehrere zählende Antworten denselben `cad_alias`, aber verschiedene Werte, gibt es die Warnung `cad_not_supported` am ersten abweichenden Knoten, denn `job.json` trägt je Alias nur einen Wert. Die Meldung entsteht aus den Bezeichnungen der YAML, z. B. „Pfostenquerschnitt: 140 × 160 mm wird als Wunsch festgehalten, das CAD-Modell baut bisher nur gleiche Werte (z. B. 140 × 140 mm).“ (`node: post_section_depth`). Gleiche Werte ergeben keine Warnung. `complete` bleibt unberührt; den Bau blockiert die Warnung wie jede `cad_not_supported`.
 
 Codes für Fehler: `unknown_node`, `not_asked` (Antwort auf nicht gefragten Knoten), `wrong_type`, `below_minimum`, `above_maximum`, `invalid_option`, `required_missing`, `confirmation_required`.
-Codes für Warnungen: `cad_not_supported`, `hidden_answer_ignored` und die Regel-ID aus `plausibility_rules` (z. B. `outer_width_below_inner`, mit `node: null`).
+Codes für Warnungen: `cad_not_supported` (Option oder Wert nicht baubar, verschiedene Werte für einen gemeinsamen `cad_alias`), `hidden_answer_ignored` und die Regel-ID aus `plausibility_rules` (z. B. `outer_width_below_inner`, mit `node: null`).
 
 ### GET /templates/carport
 Fragebogen der aktuellen Revision: nur gefragte Knoten, ohne Bedingungen und ohne CAD-Aliase. Jede Option hat `cad_supported` (`true`, wenn die YAML nichts angibt). Vollständiges Beispiel: [`template_carport.json`](schnittstellen/beispiele/template_carport.json) – ein Test stellt sicher, dass es der echten Antwort entspricht.
@@ -226,6 +227,8 @@ Fehler: `409` bei unvollständigen Antworten oder `cad_not_supported` (`errors` 
 ```
 Noch nicht gebaut: `404` mit Code `not_built`.
 
+**Platzhalter bis B02**: Der Endpunkt existiert schon und antwortet für jeden vorhandenen Entwurf mit `404 not_built`, für einen unbekannten mit `404 not_found` (und `503 db_missing` ohne Datenbank). B02 ersetzt ihn durch die echte Logik.
+
 ### GET /designs/{id}/files/{art}
 `art` ∈ `fcstd`, `csv`, `pdf`, `glb`. Liefert die Datei als Download.
 
@@ -236,7 +239,9 @@ Noch nicht gebaut: `404` mit Code `not_built`.
 | `pdf` | `application/pdf` | `stueckliste_<id>.pdf` |
 | `glb` | `model/gltf-binary` | `carport_<id>.glb` |
 
-Unbekannte `art`: `404` `unknown_file_type`; noch nicht gebaut: `404` `not_built`.
+Unbekannte `art`: `404` `unknown_file_type`; noch nicht gebaut: `404` `not_built`. Reihenfolge der Prüfung: Entwurf (`not_found`), dann `art` (`unknown_file_type`), dann Bau (`not_built`).
+
+**Platzhalter bis B02**: Der Endpunkt existiert schon und antwortet nur mit diesen drei Fehlern, für einen vorhandenen Entwurf mit bekannter `art` also immer `404 not_built`. B02 ersetzt ihn durch die echte Logik. `POST /designs/{id}/build` gibt es noch nicht.
 
 ## 4. Versionierung
 
@@ -265,7 +270,7 @@ Unbekannte `art`: `404` `unknown_file_type`; noch nicht gebaut: `404` `not_built
 
 Nicht entschieden. Bis zur Entscheidung gelten die Beispiele wie oben.
 
-1. **Pfosten quadratisch oder zwei Maße?** Die YAML fragt `post_section_width` und `post_section_depth`, das Modell kennt nur `pfosten`. Möglichkeiten: (a) ein Knoten `post_section` statt zwei, (b) Backend verlangt beide Werte gleich und meldet sonst einen Fehler, (c) CAD-Team führt `pfosten_breite`/`pfosten_tiefe` ein. Beide Knoten tragen vorläufig `cad_alias: pfosten`.
+1. **Pfosten quadratisch oder zwei Maße?** Die YAML fragt `post_section_width` und `post_section_depth`, das Modell kennt nur `pfosten`. Möglichkeiten: (a) ein Knoten `post_section` statt zwei, (b) Backend verlangt beide Werte gleich und meldet sonst einen Fehler, (c) CAD-Team führt `pfosten_breite`/`pfosten_tiefe` ein. Beide Knoten tragen vorläufig `cad_alias: pfosten`. **Bis zur Entscheidung** gilt: Sind beide Werte gleich, geht dieser Wert als `pfosten` in `job.json`. Sind sie verschieden, meldet das Backend die Warnung `cad_not_supported` an `post_section_depth` (allgemeine Regel für gemeinsame `cad_alias`, siehe Regeln der Prüfung); ein Bau wird dann abgelehnt.
 2. **Bedeutung von „lichte Höhe“.** Das Modell misst bis Unterkante vorderer Querträger. Die Kopfbänder ragen an den Pfosten `kopfband_ausladung` = 550 mm darunter (Beispiel: 1950 mm), hinten liegt der Träger höher. Die Frage in der YAML fragt aber nach der „niedrigsten Stelle“. Entscheiden: Frage anpassen oder Modell anpassen (z. B. `lichte_hoehe` bis Unterkante Kopfband). Bis dahin meldet der Check `kopfband_unter_lichter_hoehe` den Unterschied.
 3. **Rundungsregel für Längen.** Die Beispiele runden kaufmännisch auf ganze mm (777,8 → 778). Alternativen: immer aufrunden (Zuschnitt), auf 10 mm aufrunden (Bestellung). Volumen bleiben ungerundet aus `Shape.Volume` (6 Stellen).
 4. **Stellplätze ≠ 1/2, Flachdach als 0°-Pultdach?** `cad_supported_values: [1, 2]` und `cad_supported: false` sind neue Felder (Vorschlag). Geometrisch baut das Makro auch 0° – ob ein Flachdach als Pultdach mit 0° gebaut werden darf, ist fachlich offen.

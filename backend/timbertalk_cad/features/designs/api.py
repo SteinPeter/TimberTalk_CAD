@@ -56,3 +56,41 @@ def put_answers(design_id: int, body: AnswersPut, session: Session | None = Depe
     if design is None:
         return design_not_found(design_id)
     return service.put_answers(session, design, body.answers, body.confirmations)
+
+
+# --- Platzhalter bis B02 -------------------------------------------------------
+# Antworten schon jetzt im vereinbarten Format, damit das Frontend auf
+# 404 not_built reagieren kann. B02 ersetzt sie durch die echte Logik.
+
+
+def not_built(design_id: int):
+    return error_response(
+        404, problem(None, "not_built", f"Entwurf {design_id} ist noch nicht gebaut. Bitte zuerst das Modell bauen lassen.")
+    )
+
+
+@router.get("/designs/{design_id}/bom")
+def get_bom(design_id: int, session: Session | None = Depends(get_session)):
+    if session is None:
+        return database_missing()
+    design = service.get_design(session, design_id)
+    if design is None:
+        return design_not_found(design_id)
+    if not service.is_built(design):
+        return not_built(design_id)
+    raise NotImplementedError("Stückliste kommt mit B02.")  # vor B02 nicht erreichbar
+
+
+@router.get("/designs/{design_id}/files/{art}")
+def get_file(design_id: int, art: str, session: Session | None = Depends(get_session)):
+    if session is None:
+        return database_missing()
+    design = service.get_design(session, design_id)
+    if design is None:
+        return design_not_found(design_id)
+    if not service.is_file_kind(art):
+        kinds = ", ".join(service.FILE_KINDS)
+        return error_response(404, problem(None, "unknown_file_type", f"Die Dateiart „{art}“ gibt es nicht. Möglich sind: {kinds}."))
+    if not service.is_built(design):
+        return not_built(design_id)
+    raise NotImplementedError("Dateien kommen mit B02.")  # vor B02 nicht erreichbar

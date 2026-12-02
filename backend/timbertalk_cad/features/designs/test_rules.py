@@ -171,8 +171,53 @@ def test_not_asked_nodes_are_not_in_visible_nodes(carport):
     assert result["visible_nodes"][0] == "intended_use"
 
 
-def test_post_section_answers_are_kept_separately(carport):
-    # Offener Punkt 1: beide Pfostenmaße bleiben eigene Antworten, auch wenn ungleich.
+def test_shared_alias_with_equal_values_gives_no_warning(carport):
+    # post_section_width und post_section_depth teilen den cad_alias pfosten.
+    result = evaluate(carport, answered({**DEMO_ONE, "post_section_width": 160, "post_section_depth": 160}))
+
+    assert result["warnings"] == []
+    assert result["complete"] is True
+
+
+def test_shared_alias_with_different_values_is_warning(carport):
+    # Offener Punkt 1: beide Pfostenmaße bleiben eigene Antworten; job.json kann
+    # aber nur einen Wert für pfosten tragen. complete bleibt davon unberührt.
     result = evaluate(carport, answered({**DEMO_ONE, "post_section_width": 140, "post_section_depth": 160}))
 
+    assert result["warnings"] == [
+        {
+            "node": "post_section_depth",
+            "code": "cad_not_supported",
+            "meldung": "Pfostenquerschnitt: 140 × 160 mm wird als Wunsch festgehalten, "
+            "das CAD-Modell baut bisher nur gleiche Werte (z. B. 140 × 140 mm).",
+        }
+    ]
     assert result["complete"] is True
+
+
+def test_shared_alias_rule_comes_from_the_tree(carport):
+    # Keine Sonderregel für Pfosten: zwei andere Knoten mit gemeinsamem Alias
+    # und eigenen Bezeichnungen werden genauso gemeldet.
+    for node in carport["nodes"]:
+        if node["id"] == "beam_section_height":
+            node["cad_alias"] = "traeger_tiefe"
+            node["terminology"]["term_de"] = "Querträgerhöhe"
+
+    result = evaluate(carport, answered(DEMO_ONE))
+
+    assert result["warnings"] == [
+        {
+            "node": "beam_section_height",
+            "code": "cad_not_supported",
+            "meldung": "Querträgerdicke / Querträgerhöhe: 140 × 220 mm wird als Wunsch festgehalten, "
+            "das CAD-Modell baut bisher nur gleiche Werte (z. B. 140 × 140 mm).",
+        }
+    ]
+
+
+def test_shared_alias_ignores_answers_that_do_not_count(carport):
+    # Ungültiger zweiter Wert: nur der Fehler, keine zusätzliche Warnung.
+    result = evaluate(carport, answered({**DEMO_ONE, "post_section_depth": 0}))
+
+    assert codes(result["errors"]) == [("post_section_depth", "below_minimum")]
+    assert result["warnings"] == []

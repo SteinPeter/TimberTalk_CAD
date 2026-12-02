@@ -174,3 +174,21 @@ def design_response(session: Session, design: CadDesign) -> dict:
         **check_design(session, design, tree),
         "build": None,  # kommt mit B02
     }
+
+
+# --- Bau-Ergebnisse (Platzhalter bis B02) ------------------------------------
+
+# Dateiarten von GET /designs/{id}/files/{art} (docs/schnittstellen.md, Abschnitt 3).
+FILE_KINDS = ("fcstd", "csv", "pdf", "glb")
+
+
+def is_file_kind(art: str) -> bool:
+    return art in FILE_KINDS
+
+
+def is_built(design: CadDesign) -> bool:
+    """Platzhalter: Vor B02 gibt es keinen Bau, also ist kein Entwurf gebaut.
+
+    B02 ersetzt das durch die echte Prüfung (gespeichertes Bau-Ergebnis).
+    """
+    return False
