@@ -31,7 +31,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from timbertalk_cad.cad import build_carport  # noqa: E402
+from timbertalk_cad.cad import build_carport, read_bom  # noqa: E402
 
 JOB_VERSION = 1
 JOB_ENV = "TIMBERTALK_JOB"
@@ -283,22 +283,21 @@ def run(job_path, freecad_version):
         ])
 
     files = {}
-    errors = []
     try:
-        if "fcstd" in job["outputs"]:
-            files["fcstd"] = build_carport.save_model(doc, target_dir)
-    except Exception as exc:  # noqa: BLE001
-        errors.append(make_error("export_failed", "carport.FCStd konnte nicht gespeichert werden: {}".format(exc)))
+        # Stückliste aus dem gebauten Modell lesen (nicht berechnen).
+        bom, kennwerte, checks, errors = read_bom.read_bom(doc, params, build_carport.rafter_count(params))
+        try:
+            if "fcstd" in job["outputs"]:
+                # Auch bei bom_mismatch speichern: Die Datei hilft bei der Fehlersuche.
+                files["fcstd"] = build_carport.save_model(doc, target_dir)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(make_error("export_failed", "carport.FCStd konnte nicht gespeichert werden: {}".format(exc)))
     finally:
         build_carport.close_model(doc)
 
-    # Vorläufig, bis read_bom.py die Stückliste aus dem Modell liest.
-    checks = [{
-        "id": "stueckliste_noch_nicht_gelesen",
-        "ok": False,
-        "meldung": "Die Stückliste wird noch nicht aus dem Modell gelesen (read_bom.py folgt).",
-    }]
-    return target_dir, make_result(job, freecad_version, files=files, checks=checks, errors=errors)
+    return target_dir, make_result(
+        job, freecad_version, files=files, bom=bom, kennwerte=kennwerte, checks=checks, errors=errors
+    )
 
 
 def main():

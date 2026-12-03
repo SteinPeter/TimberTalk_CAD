@@ -153,6 +153,61 @@ def test_one_space_volumes_match_example(tmp_path):
 
 
 @pytest.mark.freecad
+def test_one_space_result_matches_example(tmp_path):
+    # read_bom.py: bom, Kennwerte und Prüfungen in result.json wie im Beispiel.
+    example = json.loads((EXAMPLES / "result_ok_1_stellplatz.json").read_text(encoding="utf-8"))
+
+    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json")
+
+    assert result["errors"] == []
+    assert result["bom"] == example["bom"]
+    brace_keys = {"unterkante_kopfband_mm"}
+    assert {k: v for k, v in result["kennwerte"].items() if k not in brace_keys} == \
+        {k: v for k, v in example["kennwerte"].items() if k not in brace_keys}
+    assert [c for c in result["checks"] if c["id"] != "kopfband_unter_lichter_hoehe"] == \
+        [c for c in example["checks"] if c["id"] != "kopfband_unter_lichter_hoehe"]
+
+
+@pytest.mark.freecad
+@pytest.mark.xfail(strict=True, reason=(
+    "Bekannt: Das gedrehte Kopfband ragt mit seiner Stärke rund 71 mm unter den Nennpunkt "
+    "(Modell 1879 mm, Beispiel 1950 mm). Ahmad arbeitet an der Kopfband-Korrektur; danach "
+    "wird dieser Test grün und muss das xfail verlieren."
+))
+def test_one_space_brace_bottom_matches_example(tmp_path):
+    example = json.loads((EXAMPLES / "result_ok_1_stellplatz.json").read_text(encoding="utf-8"))
+
+    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json")
+
+    assert result["kennwerte"]["unterkante_kopfband_mm"] == example["kennwerte"]["unterkante_kopfband_mm"]
+
+
+@pytest.mark.freecad
+def test_two_spaces_bom(tmp_path):
+    # Abnahme B02 über die Stückliste selbst: 6 Pfosten, 8 Kopfbänder, 12 Sparren, hinten 4897 mm.
+    result = run_freecad(tmp_path, "job_2_stellplaetze_25grad.json")
+    assert result["errors"] == []
+
+    total = Counter()
+    for row in result["bom"]:
+        total[row["bauteil"]] += row["anzahl"]
+
+    assert (total["Pfosten"], total["Kopfband"], total["Sparren"]) == (6, 8, 12)
+    assert result["kennwerte"]["hoehe_hinterer_pfosten_mm"] == 4897
+    assert [r["laenge_mm"] for r in result["bom"] if r["bauteil"] == "Pfosten"] == [2500, 4897]
+
+
+@pytest.mark.freecad
+def test_wider_carport_bom(tmp_path):
+    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", lichte_breite=4200)
+
+    beams = [(r["laenge_mm"], r["anzahl"]) for r in result["bom"] if r["bauteil"] == "Querträger"]
+    rafters = sum(r["anzahl"] for r in result["bom"] if r["bauteil"] == "Sparren")
+    assert beams == [(4480, 2)]
+    assert rafters == 9
+
+
+@pytest.mark.freecad
 def test_two_spaces_25_degrees(tmp_path):
     result = run_freecad(tmp_path, "job_2_stellplaetze_25grad.json")
     assert result["ok"] is True, result["errors"]

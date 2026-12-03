@@ -26,10 +26,11 @@ Aus einer `job.json` entstehen ohne Oberfläche ein FreeCAD-Modell, die Stückli
 - Verschiedene Werte für einen gemeinsamen `cad_alias` (Pfosten, offener Punkt 1) ergeben schon die Warnung `cad_not_supported`; der Bau muss sie ablehnen wie jede `cad_not_supported`.
 
 ## Stand CAD-Teil (WIP, `feature/b02-cad-headless`)
-Noch **nicht abgenommen**. Fertig: `cad/run_job.py` (job.json lesen und prüfen, result.json immer schreiben), `cad/build_carport.py` (Teil A des Makros v2 ohne Oberfläche). Die Geometrie stimmt mit den Abnahmewerten überein (1/5°, 2/25°, 3200 → 4200 mm, Volumen auf 6 Stellen), geprüft in `cad/test_run_job_freecad.py`. Es fehlt `cad/read_bom.py`: `bom` und `kennwerte` sind noch leer.
+Noch **nicht abgenommen**. Fertig: `cad/run_job.py` (job.json lesen und prüfen, result.json immer schreiben), `cad/build_carport.py` (Teil A des Makros v2 ohne Oberfläche), `cad/read_bom.py` (Stückliste, Kennwerte und Prüfungen aus den Bauteilen des Modells). Für 1 Stellplatz / 5° ist `bom` gleich `result_ok_1_stellplatz.json`; 2/25° und 3200 → 4200 mm stimmen ebenfalls (`cad/test_run_job_freecad.py`).
 
 ### Bekannte Probleme
 - **P1 – `ok: true`, obwohl angeforderte Dateien fehlen.** Vertrag (Abschnitt 2): `ok` nur, wenn alle Dateien aus `outputs` geschrieben sind. `run_job.py` schreibt nur `carport.FCStd`; bei `outputs: ["fcstd", "csv", "pdf", "glb"]` fehlen CSV/PDF/GLB, trotzdem `ok: true`. Offen bei Peter: Entstehen CSV/PDF im Backend (aus `bom` in result.json) oder in freecadcmd? Wie wird eine `glb`-Anforderung in B02 behandelt (B03)? Erst danach wird `ok` endgültig festgelegt.
+- **Unterkante Kopfband**: Das Modell liefert `unterkante_kopfband_mm` = 1879, das Beispiel 1950 (Nennpunkt lichte Höhe − Ausladung). Das um 45° gedrehte Kopfband ragt mit seiner Stärke 100 · sin 45° ≈ 71 mm tiefer. `read_bom.py` liest den tiefsten Punkt aus dem Modell; der Vergleich mit dem Beispiel ist als `xfail` markiert, bis die Kopfband-Korrektur (Ahmad) entschieden ist.
 
 ### Hinweise für den Adapter (unter Windows mit freecadcmd 1.1.4 nachgestellt)
 | Fall | Verhalten |
