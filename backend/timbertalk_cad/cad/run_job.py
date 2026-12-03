@@ -12,7 +12,8 @@ Aufruf (z. B. durch den Adapter des Backends):
   Fehlt result.json, meldet der Adapter selbst `result_missing`.
 
 Läuft im Python von FreeCAD (3.11): nur Standardbibliothek, kein pydantic.
-Die Funktionen außer main() brauchen FreeCAD nicht und werden in CI getestet.
+FreeCAD wird nur beim eigentlichen Bau gebraucht (build_carport.build_model). Lesen, Prüfen
+und result.json laufen ohne FreeCAD und werden in CI getestet.
 """
 
 import json
@@ -20,6 +21,15 @@ import os
 import sys
 import traceback
 from pathlib import Path
+
+# freecadcmd startet diese Datei als Skript, nicht als Teil des Pakets. Damit
+# `timbertalk_cad.cad...` importierbar ist, muss der Ordner backend/ auf sys.path.
+# In pytest ist er es schon (Paket installiert); dann ändert sich nichts.
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from timbertalk_cad.cad import build_carport  # noqa: E402
 
 JOB_VERSION = 1
 JOB_ENV = "TIMBERTALK_JOB"
@@ -174,10 +184,36 @@ def run(job_path, freecad_version):
     if errors:
         return target_dir, make_result(job, freecad_version, errors=errors)
 
-    # Bau folgt mit build_carport.py.
-    return target_dir, make_result(job, freecad_version, errors=[
-        make_error("build_failed", "Das Bauskript ist noch nicht angeschlossen."),
-    ])
+    # Werte gegen das Modell prüfen, BEVOR gebaut wird: bei Fehlern entsteht keine Datei.
+    params = job["params"]
+    errors = build_carport.check_values(params)
+    if errors:
+        return target_dir, make_result(job, freecad_version, errors=errors)
+
+    try:
+        doc = build_carport.build_model(params)
+    except Exception as exc:  # noqa: BLE001 – FreeCAD wirft verschiedene Fehlerarten
+        return target_dir, make_result(job, freecad_version, errors=[
+            make_error("build_failed", "Das Modell ließ sich nicht bauen: {}".format(exc)),
+        ])
+
+    files = {}
+    errors = []
+    try:
+        if "fcstd" in job["outputs"]:
+            files["fcstd"] = build_carport.save_model(doc, target_dir)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(make_error("export_failed", "carport.FCStd konnte nicht gespeichert werden: {}".format(exc)))
+    finally:
+        build_carport.close_model(doc)
+
+    # Vorläufig, bis read_bom.py die Stückliste aus dem Modell liest.
+    checks = [{
+        "id": "stueckliste_noch_nicht_gelesen",
+        "ok": False,
+        "meldung": "Die Stückliste wird noch nicht aus dem Modell gelesen (read_bom.py folgt).",
+    }]
+    return target_dir, make_result(job, freecad_version, files=files, checks=checks, errors=errors)
 
 
 def main():
