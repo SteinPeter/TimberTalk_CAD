@@ -267,6 +267,37 @@ def test_values_outside_model_are_params_invalid(tmp_path, alias, value):
     assert "job_invalid" not in codes(result["errors"])
 
 
+@pytest.mark.parametrize("alias, value", [
+    ("lichte_breite", 2 ** 53 + 1), ("pfosten", 10 ** 400), ("lichte_hoehe", -(10 ** 30)), ("dachwinkel", 10 ** 400),
+    ("stellplaetze", 10 ** 20),
+])
+def test_huge_integers_are_params_invalid(tmp_path, alias, value):
+    # JSON erlaubt beliebig große ganze Zahlen, FreeCAD (double) nicht: Wert passt nicht ins Modell.
+    job = example_job(tmp_path)
+    job["params"][alias] = value
+
+    _, result = run_job.run(write_job(tmp_path, job), "1.1.0")
+
+    assert codes(result["errors"]) == ["params_invalid"]
+    assert "params." + alias in result["errors"][0]["meldung"]
+    assert not (tmp_path / "carport.FCStd").exists()
+
+
+def test_largest_exact_integer_is_representable():
+    params = {"lichte_breite": 2 ** 53, "pfosten": -(2 ** 53)}
+    assert run_job.check_representable(params) == []
+    assert codes(run_job.check_representable({"lichte_breite": 2 ** 53 + 1})) == ["params_invalid"]
+
+
+def test_integer_with_too_many_digits_is_job_invalid(tmp_path):
+    # Pythons json lehnt Zahlen mit über 4300 Ziffern selbst ab (Python ≥ 3.11): kein Absturz.
+    text = example_text(tmp_path).replace('"pfosten": 140', '"pfosten": 1' + "0" * 5000)
+
+    _, errors = run_job.read_job(write_raw(tmp_path, text))
+
+    assert codes(errors) == ["job_invalid"]
+
+
 def test_result_has_contract_fields():
     example = json.loads((EXAMPLES / "result_fehler.json").read_text(encoding="utf-8"))
     error = run_job.make_error("params_invalid", "x")
@@ -296,7 +327,35 @@ def test_write_result_keeps_umlauts(tmp_path):
 
     assert path == tmp_path / "result.json"
     assert "Größe" in path.read_text(encoding="utf-8")
-    assert not (tmp_path / "result.json.tmp").exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["result.json"]  # keine Hilfsdatei übrig
+
+
+def test_temp_file_name_is_unique(tmp_path):
+    # Eine fremde Hilfsdatei mit dem alten festen Namen wird weder benutzt noch gelöscht.
+    foreign = tmp_path / "result.json.tmp"
+    foreign.write_text("fremd", encoding="utf-8")
+
+    run_job.write_result(tmp_path, run_job.make_result(None, "1.1.0"))
+    run_job.write_result(tmp_path, run_job.make_result(None, "1.1.0"))
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["result.json", "result.json.tmp"]
+    assert foreign.read_text(encoding="utf-8") == "fremd"
+
+
+def test_temp_file_is_in_target_folder(tmp_path, monkeypatch):
+    # Gleicher Ordner = gleiches Laufwerk, sonst wäre os.replace nicht atomar.
+    seen = []
+    real_replace = run_job.os.replace
+
+    def spy_replace(src, dst):
+        seen.append((Path(src).parent, Path(src).name))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(run_job.os, "replace", spy_replace)
+    run_job.write_result(tmp_path, run_job.make_result(None, "1.1.0"))
+
+    assert seen[0][0] == tmp_path
+    assert seen[0][1].startswith("result.json.") and seen[0][1].endswith(".tmp")
 
 
 def test_failed_replace_removes_temp_file(tmp_path, monkeypatch):
@@ -316,11 +375,11 @@ def test_failed_write_leaves_old_result_untouched(tmp_path, monkeypatch):
     old = tmp_path / "result.json"
     old.write_text("alt", encoding="utf-8")
 
-    def broken_write(self, *args, **kwargs):
-        self.open("w").close()  # Datei angelegt, dann Abbruch (z. B. Platte voll)
+    def broken_fdopen(handle, *args, **kwargs):
+        run_job.os.close(handle)  # Hilfsdatei ist angelegt, dann Abbruch (z. B. Platte voll)
         raise OSError("kein Platz")
 
-    monkeypatch.setattr(run_job.Path, "write_text", broken_write)
+    monkeypatch.setattr(run_job.os, "fdopen", broken_fdopen)
 
     with pytest.raises(OSError):
         run_job.write_result(tmp_path, run_job.make_result(None, "1.1.0"))

@@ -183,6 +183,38 @@ def _count(parts, kind):
     return sum(1 for part in parts if part["bauteil"] == kind)
 
 
+def expected_counts(params, expected_rafters):
+    """Wie viele Bauteile je Art im Modell stehen müssen (Aufbau wie im Makro v2, Teil A).
+
+    Pfosten: vorne und hinten je Achse (1 Stellplatz: 2 Achsen, 2 Stellplätze: 3).
+    Querträger: vorne und hinten. Kopfbänder: je Querträger eines an jedem äußeren Pfosten,
+    bei 2 Stellplätzen zwei am mittleren. Sparren: wie das Bauskript sie bauen wollte.
+    Dachplatte: eine.
+    """
+    axes = 2 if params["stellplaetze"] == 1 else 3
+    return {
+        "Pfosten": 2 * axes,
+        "Querträger": 2,
+        "Kopfband": 2 * (2 * axes - 2),
+        "Sparren": expected_rafters,
+        "Dachplatte": 1,
+    }
+
+
+def count_problems(parts, params, expected_rafters):
+    """Abweichende Anzahl bei Querträgern, Kopfbändern und Dachplatte (deutsche Sätze).
+
+    Pfosten und Sparren haben eigene Prüfungen (pfosten_anzahl, sparren_anzahl) in make_checks.
+    """
+    expected = expected_counts(params, expected_rafters)
+    problems = []
+    for kind in ("Querträger", "Kopfband", "Dachplatte"):
+        found = _count(parts, kind)
+        if found != expected[kind]:
+            problems.append("Im Modell stehen {} Bauteile „{}“, erwartet sind {}.".format(found, kind, expected[kind]))
+    return problems
+
+
 def _sheet_mm(doc, alias):
     """Berechneten Wert der Modelltabelle `Params` lesen, gerundet auf mm."""
     return round_mm(_value(doc.getObject("Params").get(alias)))
@@ -227,7 +259,7 @@ def make_checks(params, kennwerte, expected_rafters, problems, wrong_volumes):
 
     spaces = params["stellplaetze"]
     spaces_text = "1 Stellplatz" if spaces == 1 else "{} Stellplätze".format(spaces)
-    expected_posts = 4 if spaces == 1 else 6
+    expected_posts = expected_counts(params, expected_rafters)["Pfosten"]
     posts = kennwerte["anzahl_pfosten"]
     if posts == expected_posts:
         checks.append(_check("pfosten_anzahl", True, "{} Pfosten für {}.".format(posts, spaces_text)))
@@ -280,6 +312,7 @@ def read_bom(doc, params, expected_rafters):
     gezählt wird im Modell. Ergebnis: (bom, kennwerte, checks, errors).
     """
     parts, problems = read_parts(doc)
+    problems += count_problems(parts, params, expected_rafters)
     wrong_volumes = volume_mismatches(parts)
     rows = group_rows(parts)
     kennwerte = read_kennwerte(doc, parts)

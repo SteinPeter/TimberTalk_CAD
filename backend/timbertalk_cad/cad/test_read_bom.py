@@ -225,6 +225,47 @@ def test_wrong_post_count_is_mismatch():
     assert {c["id"]: c["ok"] for c in checks}["pfosten_anzahl"] is False
 
 
+@pytest.mark.parametrize("spaces, rafters, expected", [
+    (1, 7, {"Pfosten": 4, "Querträger": 2, "Kopfband": 4, "Sparren": 7, "Dachplatte": 1}),
+    (2, 12, {"Pfosten": 6, "Querträger": 2, "Kopfband": 8, "Sparren": 12, "Dachplatte": 1}),
+])
+def test_expected_counts(spaces, rafters, expected):
+    assert read_bom.expected_counts(dict(PARAMS, stellplaetze=spaces), rafters) == expected
+
+
+BEAMS = [box("TraegerVorne", 3480, 140, 220), box("TraegerHinten", 3480, 140, 220)]
+BRACES = [box("Kopfband{}".format(i), BRACE, 100, 100, z_min=1950.0) for i in range(4)]
+ROOF = box("Dachplatte", 3980, RAFTER, 70)
+
+
+@pytest.mark.parametrize("group_name, members, kind, found, expected", [
+    ("TraegerGruppe", BEAMS[:1], "Querträger", 1, 2),
+    ("TraegerGruppe", BEAMS + [box("TraegerMitte", 3480, 140, 220)], "Querträger", 3, 2),
+    ("KopfbandGruppe", BRACES[:3], "Kopfband", 3, 4),
+    ("KopfbandGruppe", BRACES + [box("Kopfband9", BRACE, 100, 100, z_min=1950.0)], "Kopfband", 5, 4),
+    ("DachGruppe", [], "Dachplatte", 0, 1),
+    ("DachGruppe", [ROOF, box("Dachplatte2", 3980, RAFTER, 70)], "Dachplatte", 2, 1),
+])
+def test_missing_or_extra_parts_are_mismatch(group_name, members, kind, found, expected):
+    doc = make_doc(**{group_name: members})
+
+    _, _, checks, errors = read_bom.read_bom(doc, PARAMS, 7)
+
+    meldung = "Im Modell stehen {} Bauteile „{}“, erwartet sind {}.".format(found, kind, expected)
+    assert {"code": "bom_mismatch", "meldung": meldung} in errors
+    assert {c["id"]: c["ok"] for c in checks}["alle_bauteile_erfasst"] is False
+
+
+def test_two_spaces_need_eight_braces():
+    # 6 Pfosten, aber nur die 4 Kopfbänder von 1 Stellplatz.
+    posts = [box("Pfosten{}".format(i), 140, 140, 2500) for i in range(6)]
+    params = dict(PARAMS, stellplaetze=2)
+
+    _, _, _, errors = read_bom.read_bom(make_doc(PfostenGruppe=posts), params, 7)
+
+    assert [e["meldung"] for e in errors] == ["Im Modell stehen 4 Bauteile „Kopfband“, erwartet sind 8."]
+
+
 def test_brace_hint_is_no_error():
     # Offener Punkt 2: nur Hinweis (ok: false), kein Fehler.
     _, _, checks, errors = read_bom.read_bom(make_doc(), PARAMS, 7)

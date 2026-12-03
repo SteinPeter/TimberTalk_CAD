@@ -21,6 +21,7 @@ import math
 import os
 import re
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 
@@ -55,6 +56,11 @@ LENGTH_ALIASES = (
 )
 ANGLE_ALIASES = ("dachwinkel",)
 PARAM_ALIASES = COUNT_ALIASES + LENGTH_ALIASES + ANGLE_ALIASES
+
+# FreeCAD speichert Zahlen (Tabelle, Quantity) als double. Ganze Zahlen darüber sind dort
+# nicht mehr genau darstellbar (ab ~1.8e308 gar nicht mehr): Das Modell hätte einen anderen
+# Wert als der Auftrag. Das ist die Grenze der Zahlendarstellung, keine Bauregel.
+MAX_EXACT_INT = 2 ** 53
 
 
 def make_error(code, meldung):
@@ -91,6 +97,23 @@ def check_params(params):
         if alias in params and not _is_number(params[alias]):
             errors.append(make_error(
                 "job_invalid", "params.{} muss eine Zahl in Grad sein, nicht {!r}.".format(alias, params[alias])
+            ))
+    return errors
+
+
+def check_representable(params):
+    """Fehlerliste (`params_invalid`) für ganze Zahlen, die FreeCAD nicht genau darstellen kann.
+
+    Der Typ ist richtig (sonst job_invalid in check_params), aber der Wert passt nicht ins Modell.
+    """
+    errors = []
+    for alias in PARAM_ALIASES:
+        value = params.get(alias)
+        if _is_int(value) and abs(value) > MAX_EXACT_INT:
+            errors.append(make_error(
+                "params_invalid",
+                "params.{} ist zu groß für das CAD-Modell: Ganze Zahlen über {} kann FreeCAD nicht genau "
+                "speichern.".format(alias, MAX_EXACT_INT),
             ))
     return errors
 
@@ -242,21 +265,28 @@ def make_result(job, freecad_version, files=None, bom=None, kennwerte=None, chec
 def write_result(directory, result):
     """result.json schreiben: erst in eine Hilfsdatei, dann umbenennen.
 
-    So liest der Adapter nie eine halb geschriebene Datei. Scheitert ein Schritt, wird die
-    Hilfsdatei wieder entfernt und der Fehler weitergereicht.
+    So liest der Adapter nie eine halb geschriebene Datei. Die Hilfsdatei hat einen eindeutigen
+    Namen im selben Ordner (gleiches Laufwerk → os.replace bleibt atomar); zwei Schreibvorgänge
+    treffen so nie dieselbe Hilfsdatei. Scheitert ein Schritt, wird sie wieder entfernt und der
+    Fehler weitergereicht.
     """
     directory = Path(directory)
     target = directory / RESULT_NAME
-    temp = directory / (RESULT_NAME + ".tmp")
     text = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    temp = None
     try:
-        temp.write_text(text, encoding="utf-8")
+        # mkstemp legt die Datei exklusiv an (kein Überschreiben einer fremden Hilfsdatei).
+        handle, temp_name = tempfile.mkstemp(prefix=RESULT_NAME + ".", suffix=".tmp", dir=str(directory))
+        temp = Path(temp_name)
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
         os.replace(str(temp), str(target))
     except BaseException:
-        try:
-            temp.unlink()
-        except OSError:
-            pass  # gar nicht erst angelegt oder schon weg
+        if temp is not None:
+            try:
+                temp.unlink()
+            except OSError:
+                pass  # schon weg
         raise
     return target
 
@@ -271,7 +301,7 @@ def run(job_path, freecad_version):
 
     # Werte gegen das Modell prüfen, BEVOR gebaut wird: bei Fehlern entsteht keine Datei.
     params = job["params"]
-    errors = build_carport.check_values(params)
+    errors = check_representable(params) or build_carport.check_values(params)
     if errors:
         return target_dir, make_result(job, freecad_version, errors=errors)
 

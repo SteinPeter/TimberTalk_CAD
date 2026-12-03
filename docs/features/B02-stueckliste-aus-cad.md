@@ -46,7 +46,8 @@ Vorschläge:
 - Erfolg nur an `result.json` erkennen, nicht am Exit-Code; fehlt sie: `result_missing` (wie im Vertrag).
 - Skriptpfad und cfg-Dateien ASCII halten; sonst den Prozess mit `cwd` = Ordner von `run_job.py` und relativem Namen `run_job.py` starten oder den 8.3-Kurznamen nehmen (beides nachgestellt, läuft).
 - stdout/stderr als Bytes lesen und mit `errors="replace"` dekodieren, nur fürs Log. `run_job.py` stellt seine eigene Ausgabe auf `errors="backslashreplace"` um, damit eine Meldung mit „ü“ nicht vor dem Schreiben von result.json abbricht.
-- result.json wird über `result.json.tmp` + Umbenennen geschrieben; scheitert das, wird die `.tmp` gelöscht. Eine übrig gebliebene `.tmp` bedeutet also einen harten Abbruch (z. B. Zeitlimit).
+- result.json wird über eine eindeutige Hilfsdatei `result.json.<zufall>.tmp` im selben Ordner + Umbenennen geschrieben; scheitert das, wird die Hilfsdatei gelöscht. Eine übrig gebliebene `result.json.*.tmp` bedeutet also einen harten Abbruch (z. B. Zeitlimit).
+- Offen für die Integration: eigener Laufordner je Bau und Erkennen einer alten result.json aus einem früheren Lauf (z. B. vorher löschen) – regeln Adapter und CAD-Teil gemeinsam.
 
 ## Nicht dabei
 - KI
