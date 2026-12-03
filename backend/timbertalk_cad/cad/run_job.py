@@ -17,7 +17,9 @@ und result.json laufen ohne FreeCAD und werden in CI getestet.
 """
 
 import json
+import math
 import os
+import re
 import sys
 import traceback
 from pathlib import Path
@@ -36,6 +38,11 @@ JOB_ENV = "TIMBERTALK_JOB"
 RESULT_NAME = "result.json"
 KNOWN_OUTPUTS = ("fcstd", "csv", "pdf", "glb")
 REQUIRED_FIELDS = ("job_version", "design_id", "template", "template_revision", "params", "outputs", "out_dir")
+# Dieses Bauskript baut nur die Vorlage "carport" (template_id aus der YAML).
+TEMPLATE_ID = "carport"
+# Formen von template_revision (docs/schnittstellen.md, Abschnitt 4):
+# Entwurf "0.1.0-draft.N", nach Abnahme "MAJOR.MINOR.PATCH".
+TEMPLATE_REVISION_PATTERN = re.compile(r"\d+\.\d+\.\d+(-draft\.\d+)?")
 
 # Aliase der FreeCAD-Tabelle `Params` (docs/schnittstellen.md, Abschnitt 1).
 # Das ist die Sprache des CAD-Modells, nicht der Fragebogen: Welche Fragen
@@ -88,13 +95,81 @@ def check_params(params):
     return errors
 
 
+def _object_without_duplicates(pairs):
+    # Pythons json nimmt bei doppelten Schlüsseln still den letzten Wert – hier ein Fehler.
+    seen = set()
+    for key, _ in pairs:
+        if key in seen:
+            raise ValueError("der Schlüssel {!r} kommt mehrfach vor".format(key))
+        seen.add(key)
+    return dict(pairs)
+
+
+def _reject_constant(name):
+    # NaN, Infinity und -Infinity sind kein Standard-JSON (Python liest sie sonst als float).
+    raise ValueError("{} ist kein gültiger JSON-Wert".format(name))
+
+
+def _finite_float(text):
+    # Sehr große Zahlen wie 1e400 würden sonst zu inf.
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("die Zahl {} ist zu groß".format(text))
+    return value
+
+
+def parse_job_text(text):
+    """job.json streng lesen: keine doppelten Schlüssel, kein NaN/Infinity. Wirft ValueError."""
+    return json.loads(
+        text,
+        object_pairs_hook=_object_without_duplicates,
+        parse_constant=_reject_constant,
+        parse_float=_finite_float,
+    )
+
+
+def check_fields(job):
+    """Fehlerliste (`job_invalid`) für die Felder außer params und out_dir (Abschnitt 1)."""
+    errors = []
+    if "design_id" in job and not _is_int(job["design_id"]):
+        errors.append(make_error(
+            "job_invalid", "design_id muss eine ganze Zahl sein, nicht {!r}.".format(job["design_id"])
+        ))
+    if "template" in job and job["template"] != TEMPLATE_ID:
+        errors.append(make_error(
+            "job_invalid", "template {!r} wird nicht gebaut, erwartet wird {!r}.".format(job["template"], TEMPLATE_ID)
+        ))
+    if "template_revision" in job:
+        revision = job["template_revision"]
+        if not isinstance(revision, str) or not TEMPLATE_REVISION_PATTERN.fullmatch(revision):
+            errors.append(make_error(
+                "job_invalid",
+                "template_revision muss die Form 0.1.0-draft.N oder MAJOR.MINOR.PATCH haben, nicht {!r}.".format(revision),
+            ))
+    if "outputs" in job:
+        outputs = job["outputs"]
+        valid = (
+            isinstance(outputs, list)
+            and all(isinstance(art, str) and art in KNOWN_OUTPUTS for art in outputs)
+            and len(set(outputs)) == len(outputs)  # Teilmenge: jede Art höchstens einmal
+        )
+        if not valid:
+            errors.append(make_error(
+                "job_invalid",
+                "outputs muss eine Teilmenge von {} sein (jede Art einmal), nicht {!r}.".format(
+                    ", ".join(KNOWN_OUTPUTS), outputs
+                ),
+            ))
+    return errors
+
+
 def read_job(job_path):
     """job.json lesen und die Form prüfen. Ergebnis: (job oder None, Fehlerliste)."""
     job_path = Path(job_path)
     if not job_path.is_file():
         return None, [make_error("job_invalid", "Die Auftragsdatei job.json fehlt: {}".format(job_path))]
     try:
-        job = json.loads(job_path.read_text(encoding="utf-8"))
+        job = parse_job_text(job_path.read_text(encoding="utf-8"))
     except (ValueError, UnicodeDecodeError) as exc:
         return None, [make_error("job_invalid", "job.json ist kein gültiges JSON: {}".format(exc))]
     if not isinstance(job, dict):
@@ -118,12 +193,7 @@ def read_job(job_path):
     elif isinstance(params, dict):
         errors.extend(check_params(params))
 
-    outputs = job.get("outputs")
-    if "outputs" in job:
-        if not isinstance(outputs, list) or any(art not in KNOWN_OUTPUTS for art in outputs):
-            errors.append(make_error(
-                "job_invalid", "outputs muss eine Liste aus {} sein, nicht {!r}.".format(", ".join(KNOWN_OUTPUTS), outputs)
-            ))
+    errors.extend(check_fields(job))
 
     if "out_dir" in job and usable_out_dir(job) is None:
         errors.append(make_error(
@@ -147,6 +217,12 @@ def make_result(job, freecad_version, files=None, bom=None, kennwerte=None, chec
     """result.json als dict im Format von docs/schnittstellen.md, Abschnitt 2.
 
     `ok` ist genau dann true, wenn es keine Fehler gibt.
+
+    BEKANNTES PROBLEM (P1, offen): Laut Vertrag ist `ok` nur true, wenn ALLE in `outputs`
+    angeforderten Dateien geschrieben sind. FreeCAD schreibt hier nur carport.FCStd; csv/pdf
+    (laut Aufgabenteilung im Backend?) und glb (B03) fehlen, trotzdem ist `ok` true. Wartet auf
+    Peters Entscheidung, wo CSV/PDF entstehen und wie eine glb-Anforderung behandelt wird.
+    Bis dahin gilt dieser Stand nicht als abgenommen (docs/features/B02-stueckliste-aus-cad.md).
     """
     errors = list(errors or [])
     version = job.get("job_version") if isinstance(job, dict) else None
@@ -166,13 +242,22 @@ def make_result(job, freecad_version, files=None, bom=None, kennwerte=None, chec
 def write_result(directory, result):
     """result.json schreiben: erst in eine Hilfsdatei, dann umbenennen.
 
-    So liest der Adapter nie eine halb geschriebene Datei.
+    So liest der Adapter nie eine halb geschriebene Datei. Scheitert ein Schritt, wird die
+    Hilfsdatei wieder entfernt und der Fehler weitergereicht.
     """
     directory = Path(directory)
     target = directory / RESULT_NAME
     temp = directory / (RESULT_NAME + ".tmp")
-    temp.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(str(temp), str(target))
+    text = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    try:
+        temp.write_text(text, encoding="utf-8")
+        os.replace(str(temp), str(target))
+    except BaseException:
+        try:
+            temp.unlink()
+        except OSError:
+            pass  # gar nicht erst angelegt oder schon weg
+        raise
     return target
 
 
@@ -220,6 +305,13 @@ def main():
     """Nur in freecadcmd: Version von FreeCAD lesen, Auftrag abarbeiten, result.json schreiben."""
     import FreeCAD as App  # erst hier: die übrigen Funktionen laufen auch ohne FreeCAD
 
+    # freecadcmd schreibt unter Windows in der ANSI-Codepage (z. B. GBK). Ein „ü“ in einer
+    # Meldung oder einem Pfad ließe print() sonst mit UnicodeEncodeError abbrechen – noch
+    # bevor result.json geschrieben ist. So werden solche Zeichen als \xfc ausgegeben.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+
     if App.GuiUp:
         print("run_job.py ist für freecadcmd (ohne Oberfläche) gedacht.", file=sys.stderr)
         return 1
@@ -243,7 +335,7 @@ def main():
 
     try:
         write_result(target_dir, result)
-    except OSError:
+    except Exception:  # noqa: BLE001 – ohne result.json meldet der Adapter result_missing
         traceback.print_exc()
         return 1
     return 0

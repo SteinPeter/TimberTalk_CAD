@@ -132,6 +132,141 @@ def test_out_dir_must_exist(tmp_path):
     assert "out_dir" in errors[0]["meldung"]
 
 
+def write_raw(tmp_path, text):
+    path = tmp_path / "job.json"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def example_text(tmp_path):
+    return json.dumps(example_job(tmp_path))
+
+
+def test_duplicate_key_is_rejected(tmp_path):
+    # Python würde sonst still den zweiten Wert nehmen.
+    text = example_text(tmp_path).replace('"pfosten": 140', '"pfosten": 140, "pfosten": 160')
+
+    _, errors = run_job.read_job(write_raw(tmp_path, text))
+
+    assert codes(errors) == ["job_invalid"]
+    assert "pfosten" in errors[0]["meldung"]
+    assert "mehrfach" in errors[0]["meldung"]
+
+
+def test_duplicate_top_level_key_is_rejected(tmp_path):
+    text = example_text(tmp_path).replace('"design_id": 41', '"design_id": 41, "design_id": 42')
+
+    _, errors = run_job.read_job(write_raw(tmp_path, text))
+
+    assert codes(errors) == ["job_invalid"]
+
+
+@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity", "1e400"])
+def test_non_finite_numbers_are_rejected(tmp_path, constant):
+    text = example_text(tmp_path).replace('"dachwinkel": 5', '"dachwinkel": ' + constant)
+
+    _, errors = run_job.read_job(write_raw(tmp_path, text))
+
+    assert codes(errors) == ["job_invalid"]
+    assert "kein gültiges JSON" in errors[0]["meldung"]
+
+
+@pytest.mark.parametrize("value", ["41", 41.0, True, None])
+def test_design_id_must_be_int(tmp_path, value):
+    job = example_job(tmp_path)
+    job["design_id"] = value
+
+    _, errors = run_job.read_job(write_job(tmp_path, job))
+
+    assert codes(errors) == ["job_invalid"]
+    assert "design_id" in errors[0]["meldung"]
+
+
+@pytest.mark.parametrize("value", ["pergola", "Carport", "", None, 1])
+def test_template_must_be_carport(tmp_path, value):
+    job = example_job(tmp_path)
+    job["template"] = value
+
+    _, errors = run_job.read_job(write_job(tmp_path, job))
+
+    assert codes(errors) == ["job_invalid"]
+    assert "template" in errors[0]["meldung"]
+
+
+@pytest.mark.parametrize("value", ["0.1.0-draft.6", "1.0.0", "2.13.4"])
+def test_template_revision_forms_from_contract(tmp_path, value):
+    # Die Revision wird nicht mit der YAML verglichen: Das CAD-Team kennt den Baum nicht.
+    job = example_job(tmp_path)
+    job["template_revision"] = value
+
+    _, errors = run_job.read_job(write_job(tmp_path, job))
+
+    assert errors == []
+
+
+@pytest.mark.parametrize("value", ["", "draft", "0.1-draft.5", "0.1.0-draft", "v1.0.0", 1, None])
+def test_template_revision_bad_form(tmp_path, value):
+    job = example_job(tmp_path)
+    job["template_revision"] = value
+
+    _, errors = run_job.read_job(write_job(tmp_path, job))
+
+    assert codes(errors) == ["job_invalid"]
+    assert "template_revision" in errors[0]["meldung"]
+
+
+@pytest.mark.parametrize("outputs", [["fcstd", "fcstd"], "fcstd", [1], None])
+def test_outputs_must_be_subset(tmp_path, outputs):
+    job = example_job(tmp_path)
+    job["outputs"] = outputs
+
+    _, errors = run_job.read_job(write_job(tmp_path, job))
+
+    assert codes(errors) == ["job_invalid"]
+
+
+def test_empty_outputs_is_a_subset(tmp_path):
+    job = example_job(tmp_path)
+    job["outputs"] = []
+
+    _, errors = run_job.read_job(write_job(tmp_path, job))
+
+    assert errors == []
+
+
+def test_missing_top_level_field(tmp_path):
+    job = example_job(tmp_path)
+    del job["template_revision"]
+
+    _, errors = run_job.read_job(write_job(tmp_path, job))
+
+    assert codes(errors) == ["job_invalid"]
+    assert "template_revision" in errors[0]["meldung"]
+
+
+def test_several_problems_are_all_reported(tmp_path):
+    job = example_job(tmp_path)
+    job["design_id"] = "41"
+    job["template"] = "pergola"
+    del job["params"]["pfosten"]
+
+    _, errors = run_job.read_job(write_job(tmp_path, job))
+
+    assert codes(errors) == ["job_invalid"] * 3
+
+
+@pytest.mark.parametrize("alias, value", [("pfosten", -140), ("stellplaetze", 3), ("dach_dicke", 0)])
+def test_values_outside_model_are_params_invalid(tmp_path, alias, value):
+    # Richtiger Typ, aber falscher Wert: params_invalid (vom Bauskript), nicht job_invalid.
+    job = example_job(tmp_path)
+    job["params"][alias] = value
+
+    _, result = run_job.run(write_job(tmp_path, job), "1.1.0")
+
+    assert "params_invalid" in codes(result["errors"])
+    assert "job_invalid" not in codes(result["errors"])
+
+
 def test_result_has_contract_fields():
     example = json.loads((EXAMPLES / "result_fehler.json").read_text(encoding="utf-8"))
     error = run_job.make_error("params_invalid", "x")
@@ -162,6 +297,45 @@ def test_write_result_keeps_umlauts(tmp_path):
     assert path == tmp_path / "result.json"
     assert "Größe" in path.read_text(encoding="utf-8")
     assert not (tmp_path / "result.json.tmp").exists()
+
+
+def test_failed_replace_removes_temp_file(tmp_path, monkeypatch):
+    def broken_replace(src, dst):
+        raise PermissionError("Datei gesperrt")  # z. B. result.json gerade vom Adapter geöffnet
+
+    monkeypatch.setattr(run_job.os, "replace", broken_replace)
+    result = run_job.make_result(None, "1.1.0")
+
+    with pytest.raises(PermissionError):
+        run_job.write_result(tmp_path, result)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_failed_write_leaves_old_result_untouched(tmp_path, monkeypatch):
+    old = tmp_path / "result.json"
+    old.write_text("alt", encoding="utf-8")
+
+    def broken_write(self, *args, **kwargs):
+        self.open("w").close()  # Datei angelegt, dann Abbruch (z. B. Platte voll)
+        raise OSError("kein Platz")
+
+    monkeypatch.setattr(run_job.Path, "write_text", broken_write)
+
+    with pytest.raises(OSError):
+        run_job.write_result(tmp_path, run_job.make_result(None, "1.1.0"))
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["result.json"]
+    assert old.read_text(encoding="utf-8") == "alt"
+
+
+def test_write_result_in_non_ascii_folder(tmp_path):
+    folder = tmp_path / "Entwürfe_测试" / "41"
+    folder.mkdir(parents=True)
+
+    path = run_job.write_result(folder, run_job.make_result({"job_version": 1}, "1.1.0"))
+
+    assert json.loads(path.read_text(encoding="utf-8"))["ok"] is True
 
 
 def test_run_invalid_job_goes_next_to_job_json(tmp_path):
