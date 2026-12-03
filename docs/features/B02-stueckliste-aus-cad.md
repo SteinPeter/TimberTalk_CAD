@@ -25,6 +25,28 @@ Aus einer `job.json` entstehen ohne Oberfläche ein FreeCAD-Modell, die Stückli
 - Tests mit `@pytest.mark.freecad` werden ohne FreeCAD automatisch übersprungen (`conftest.py`).
 - Verschiedene Werte für einen gemeinsamen `cad_alias` (Pfosten, offener Punkt 1) ergeben schon die Warnung `cad_not_supported`; der Bau muss sie ablehnen wie jede `cad_not_supported`.
 
+## Stand CAD-Teil (WIP, `feature/b02-cad-headless`)
+Noch **nicht abgenommen**. Fertig: `cad/run_job.py` (job.json lesen und prüfen, result.json immer schreiben), `cad/build_carport.py` (Teil A des Makros v2 ohne Oberfläche). Die Geometrie stimmt mit den Abnahmewerten überein (1/5°, 2/25°, 3200 → 4200 mm, Volumen auf 6 Stellen), geprüft in `cad/test_run_job_freecad.py`. Es fehlt `cad/read_bom.py`: `bom` und `kennwerte` sind noch leer.
+
+### Bekannte Probleme
+- **P1 – `ok: true`, obwohl angeforderte Dateien fehlen.** Vertrag (Abschnitt 2): `ok` nur, wenn alle Dateien aus `outputs` geschrieben sind. `run_job.py` schreibt nur `carport.FCStd`; bei `outputs: ["fcstd", "csv", "pdf", "glb"]` fehlen CSV/PDF/GLB, trotzdem `ok: true`. Offen bei Peter: Entstehen CSV/PDF im Backend (aus `bom` in result.json) oder in freecadcmd? Wie wird eine `glb`-Anforderung in B02 behandelt (B03)? Erst danach wird `ok` endgültig festgelegt.
+
+### Hinweise für den Adapter (unter Windows mit freecadcmd 1.1.4 nachgestellt)
+| Fall | Verhalten |
+|---|---|
+| `out_dir`, `TIMBERTALK_JOB` mit „ü“ oder 测试 | funktioniert (Test `test_non_ascii_out_dir`) |
+| Pfad zu `run_job.py` mit „ö“ | Skript läuft **nicht** („[Unknown file]“), aber Exit 0, keine result.json |
+| Pfad zu `run_job.py` mit 测试 | Absturz („Application unexpectedly terminated“), Exit 1 |
+| `--user-cfg`/`--system-cfg` in einem Pfad mit „ü“ | freecadcmd startet nicht, Exit 101 |
+| unbehandelte Ausnahme in einem Skript | Exit **0** |
+| Ausgabe auf stdout/stderr | in der ANSI-Codepage (z. B. GBK), nicht UTF-8 |
+
+Vorschläge:
+- Erfolg nur an `result.json` erkennen, nicht am Exit-Code; fehlt sie: `result_missing` (wie im Vertrag).
+- Skriptpfad und cfg-Dateien ASCII halten; sonst den Prozess mit `cwd` = Ordner von `run_job.py` und relativem Namen `run_job.py` starten oder den 8.3-Kurznamen nehmen (beides nachgestellt, läuft).
+- stdout/stderr als Bytes lesen und mit `errors="replace"` dekodieren, nur fürs Log. `run_job.py` stellt seine eigene Ausgabe auf `errors="backslashreplace"` um, damit eine Meldung mit „ü“ nicht vor dem Schreiben von result.json abbricht.
+- result.json wird über `result.json.tmp` + Umbenennen geschrieben; scheitert das, wird die `.tmp` gelöscht. Eine übrig gebliebene `.tmp` bedeutet also einen harten Abbruch (z. B. Zeitlimit).
+
 ## Nicht dabei
 - KI
 - GLB-Export und 3D-Ansicht (B03)
