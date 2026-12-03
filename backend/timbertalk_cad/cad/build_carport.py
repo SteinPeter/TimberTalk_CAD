@@ -205,12 +205,19 @@ def _add_parts(doc, spaces, rafters):
 
     def add_brace(name, label, post_x, beam_y, z, direction):
         """Schematisches 45°-Kopfband in der X/Z-Ebene."""
-        angle = "-45 deg" if direction == "plus" else "-135 deg"  # plus: Richtung +X, minus: Richtung -X
+        angle = "-45 deg" if direction == "plus" else "-135 deg"
+        x = "({}) + Params.pfosten / 2".format(post_x)
+        bottom = "({}) - Params.kopfband_ausladung".format(z)
+        if direction == "minus":
+            # Gespiegelte Box: lokale Z-Kante kehrt relativ zur Spiegelung um.
+            # Ursprung um die Projektion der Stärke nach rechts und oben versetzen.
+            x += " + Params.kopfband_staerke / sqrt(2)"
+            bottom += " + Params.kopfband_staerke / sqrt(2)"
         add_box(
             name, label, brace_group,
-            "({}) + Params.pfosten / 2".format(post_x),
+            x,
             "({}) + (Params.traeger_tiefe - Params.kopfband_breite) / 2".format(beam_y),
-            "({}) - Params.kopfband_ausladung".format(z),
+            bottom,
             "Params.kopfband_ausladung * sqrt(2)", "Params.kopfband_breite", "Params.kopfband_staerke",
             axis="0; 1; 0", angle=angle,
         )

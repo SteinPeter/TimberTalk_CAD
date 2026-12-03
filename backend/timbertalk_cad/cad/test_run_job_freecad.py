@@ -169,11 +169,6 @@ def test_one_space_result_matches_example(tmp_path):
 
 
 @pytest.mark.freecad
-@pytest.mark.xfail(strict=True, reason=(
-    "Bekannt: Das gedrehte Kopfband ragt mit seiner Stärke rund 71 mm unter den Nennpunkt "
-    "(Modell 1879 mm, Beispiel 1950 mm). Ahmad arbeitet an der Kopfband-Korrektur; danach "
-    "wird dieser Test grün und muss das xfail verlieren."
-))
 def test_one_space_brace_bottom_matches_example(tmp_path):
     example = json.loads((EXAMPLES / "result_ok_1_stellplatz.json").read_text(encoding="utf-8"))
 

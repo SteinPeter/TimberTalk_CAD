@@ -30,7 +30,6 @@ Noch **nicht abgenommen**. Fertig: `cad/run_job.py` (job.json lesen und prüfen,
 
 ### Bekannte Probleme
 - **P1 – `ok: true`, obwohl angeforderte Dateien fehlen.** Vertrag (Abschnitt 2): `ok` nur, wenn alle Dateien aus `outputs` geschrieben sind. `run_job.py` schreibt nur `carport.FCStd`; bei `outputs: ["fcstd", "csv", "pdf", "glb"]` fehlen CSV/PDF/GLB, trotzdem `ok: true`. Offen bei Peter: Entstehen CSV/PDF im Backend (aus `bom` in result.json) oder in freecadcmd? Wie wird eine `glb`-Anforderung in B02 behandelt (B03)? Erst danach wird `ok` endgültig festgelegt.
-- **Unterkante Kopfband**: Das Modell liefert `unterkante_kopfband_mm` = 1879, das Beispiel 1950 (Nennpunkt lichte Höhe − Ausladung). Das um 45° gedrehte Kopfband ragt mit seiner Stärke 100 · sin 45° ≈ 71 mm tiefer. `read_bom.py` liest den tiefsten Punkt aus dem Modell; der Vergleich mit dem Beispiel ist als `xfail` markiert, bis die Kopfband-Korrektur (Ahmad) entschieden ist.
 
 ### Hinweise für den Adapter (unter Windows mit freecadcmd 1.1.4 nachgestellt)
 | Fall | Verhalten |
