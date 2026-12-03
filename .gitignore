@@ -4,3 +4,6 @@ __pycache__/
 .venv/
 *.egg-info/
 .pytest_cache/
+
+# Lokale Referenzdateien (Makro, Vorlage, AP-2.3-Skript), nicht im Repo
+vorlagen/
