@@ -16,7 +16,7 @@ def put(client, design_id, answers, confirmations=()):
 def test_create_design_fills_not_asked_values(client):
     design = new_design(client)
 
-    assert design["template_revision"] == "0.1.0-draft.5"
+    assert design["template_revision"] == "0.1.0-draft.6"
     assert design["status"] == "draft"
     assert design["answers"] == {}
     assert design["fixed_values"]["rafter_spacing_max"] == 650

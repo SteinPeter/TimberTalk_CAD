@@ -1,6 +1,6 @@
 # Schnittstellen Modul B
 
-Stand: job_version 1, template_revision `0.1.0-draft.5`. Abschnitt 3 (GET /templates, /designs, PUT answers) ist mit B01 gebaut. GET …/bom und …/files/{art} gibt es als Platzhalter, die nur den Fall „noch nicht gebaut“ beantworten. Der Rest ist Vertrag für B02/B03.
+Stand: job_version 1, template_revision `0.1.0-draft.6`. Abschnitt 3 (GET /templates, /designs, PUT answers) ist mit B01 gebaut. GET …/bom und …/files/{art} gibt es als Platzhalter, die nur den Fall „noch nicht gebaut“ beantworten. Der Rest ist Vertrag für B02/B03.
 
 ```
 Frontend ──HTTP /api/cad──▶ Backend ──job.json──▶ freecadcmd (cad/) ──result.json──▶ Backend
@@ -59,7 +59,7 @@ Regeln für `params`:
   "job_version": 1,
   "design_id": 41,
   "template": "carport",
-  "template_revision": "0.1.0-draft.5",
+  "template_revision": "0.1.0-draft.6",
   "params": { "stellplaetze": 1, "lichte_breite": 3200, "lichte_tiefe": 5000, "lichte_hoehe": 2500,
               "dachwinkel": 5, "pfosten": 140, "traeger_tiefe": 140, "traeger_hoehe": 220,
               "dach_ueberstand": 250, "dach_dicke": 70, "sparren_breite": 80, "sparren_hoehe": 160,
@@ -147,7 +147,7 @@ Fragebogen der aktuellen Revision: nur gefragte Knoten, ohne Bedingungen und ohn
 
 ```json
 200
-{ "template_id": "carport", "template_revision": "0.1.0-draft.5", "status": "draft_not_accepted",
+{ "template_id": "carport", "template_revision": "0.1.0-draft.6", "status": "draft_not_accepted",
   "title": "Carport – Bedarf und Geometrie", "locale": "de-DE", "length_unit": "mm", "notice_de": "Dieser Entwurf dient …",
   "nodes": [ { "id": "parking_spaces", "order": 20, "question_de": "Wie viele Stellplätze werden benötigt?",
                "type": "integer", "unit": "count", "bounds": {"minimum": 1, "maximum": null},
@@ -159,7 +159,7 @@ Legt einen Entwurf zur aktuellen Revision an. Antwort wie bei GET /designs/{id}.
 ```json
 → { "template_id": "carport" }
 201
-{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.5", "status": "draft",
+{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.6", "status": "draft",
   "created_at": "2026-12-01T09:00:00+00:00", "updated_at": "2026-12-01T09:00:00+00:00",
   "answers": {}, "confirmations": [],
   "fixed_values": { "roof_thickness": 70, "rafter_width": 80, "rafter_height": 160, "rafter_spacing_max": 650,
@@ -174,7 +174,7 @@ Legt einen Entwurf zur aktuellen Revision an. Antwort wie bei GET /designs/{id}.
 Wie POST, mit den gespeicherten Antworten und dem Prüfergebnis. Ungültig gespeicherte Werte kommen als Text zurück (z. B. `"breit"`), gültige im Typ des Knotens. Ein Entwurf wird immer gegen den Baum **seiner** `template_revision` geprüft.
 ```json
 200
-{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.5", "status": "draft",
+{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.6", "status": "draft",
   "created_at": "…", "updated_at": "…",
   "answers": { "parking_spaces": 1, "inner_width": 3200, "roof_pitch": 5, "…": "…" }, "confirmations": [],
   "fixed_values": { "roof_thickness": 70, "…": "…" },
@@ -207,11 +207,11 @@ Ersetzt **alle** Antworten des Nutzers (nicht gesendete werden gelöscht). `null
 Ungültige Werte werden gespeichert und als Fehler gemeldet. Antworten auf unbekannte oder nicht gefragte Knoten werden **nicht** gespeichert; ihr Fehler (`unknown_node`, `not_asked`) steht nur in dieser Antwort, nicht in einem späteren GET. `complete` ist `true`, wenn `errors` leer ist. Warnungen blockieren nicht.
 
 ### POST /designs/{id}/build
-Baut synchron (Zeitlimit siehe offener Punkt 5). Voraussetzung: `complete` und keine Warnung `cad_not_supported`.
+Baut synchron (Zeitlimit siehe offener Punkt 5). Voraussetzung: `complete` und keine Warnung `cad_not_supported`. B02 fordert FCStd, CSV und PDF an. GLB folgt in B03.
 ```json
 → (kein Inhalt)
 200
-{ "ok": true, "files": ["fcstd", "csv", "pdf", "glb"],
+{ "ok": true, "files": ["fcstd", "csv", "pdf"],
   "kennwerte": { "dachbreite_mm": 3980, "hoehe_hinterer_pfosten_mm": 2950, "anzahl_sparren": 7, "…": "…" },
   "checks": [ { "id": "kopfband_unter_lichter_hoehe", "ok": false, "meldung": "Die Kopfbänder reichen …" } ] }
 ```
@@ -220,14 +220,13 @@ Fehler: `409` bei unvollständigen Antworten oder `cad_not_supported` (`errors` 
 ### GET /designs/{id}/bom
 ```json
 200
-{ "design_id": 41, "template_revision": "0.1.0-draft.5",
+{ "design_id": 41, "template_revision": "0.1.0-draft.6",
   "rows": [ { "bauteil": "Pfosten", "material": "Holz", "querschnitt_mm": [140, 140],
               "laenge_mm": 2500, "anzahl": 2, "volumen_m3": "0.098000" }, … ],
   "volumen_holz_m3": "0.978975", "volumen_gesamt_m3": "2.595434" }
 ```
 Noch nicht gebaut: `404` mit Code `not_built`.
 
-**Platzhalter bis B02**: Der Endpunkt existiert schon und antwortet für jeden vorhandenen Entwurf mit `404 not_built`, für einen unbekannten mit `404 not_found` (und `503 db_missing` ohne Datenbank). B02 ersetzt ihn durch die echte Logik.
 
 ### GET /designs/{id}/files/{art}
 `art` ∈ `fcstd`, `csv`, `pdf`, `glb`. Liefert die Datei als Download.
@@ -241,7 +240,6 @@ Noch nicht gebaut: `404` mit Code `not_built`.
 
 Unbekannte `art`: `404` `unknown_file_type`; noch nicht gebaut: `404` `not_built`. Reihenfolge der Prüfung: Entwurf (`not_found`), dann `art` (`unknown_file_type`), dann Bau (`not_built`).
 
-**Platzhalter bis B02**: Der Endpunkt existiert schon und antwortet nur mit diesen drei Fehlern, für einen vorhandenen Entwurf mit bekannter `art` also immer `404 not_built`. B02 ersetzt ihn durch die echte Logik. `POST /designs/{id}/build` gibt es noch nicht.
 
 ## 4. Versionierung
 

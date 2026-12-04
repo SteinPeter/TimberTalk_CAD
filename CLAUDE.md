@@ -28,6 +28,7 @@ backend/timbertalk_cad/
 │   ├── build_carport.py  # Bauskript: Parameter → FreeCAD-Modell
 │   ├── read_bom.py       # Stückliste aus den Bauteilen des Modells
 │   ├── run_job.py        # Einstieg für freecadcmd: job.json → result.json
+│   ├── export_bom.py     # CSV/PDF aus der ausgelesenen Stückliste
 │   └── adapter.py        # vom Backend aufgerufen: startet freecadcmd
 ├── bridge.py        # einzige Stelle, die Team A kennt
 ├── seeds/           # Entscheidungsbäume als YAML

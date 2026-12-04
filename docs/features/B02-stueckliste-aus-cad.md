@@ -25,6 +25,37 @@ Aus einer `job.json` entstehen ohne Oberfläche ein FreeCAD-Modell, die Stückli
 - Tests mit `@pytest.mark.freecad` werden ohne FreeCAD automatisch übersprungen (`conftest.py`).
 - Verschiedene Werte für einen gemeinsamen `cad_alias` (Pfosten, offener Punkt 1) ergeben schon die Warnung `cad_not_supported`; der Bau muss sie ablehnen wie jede `cad_not_supported`.
 
+## Stand CAD-Teil (WIP, `feature/b02-cad-headless`)
+Noch **nicht abgenommen**. Fertig: `cad/run_job.py` (job.json lesen und prüfen, result.json immer schreiben), `cad/build_carport.py` (Teil A des Makros v2 ohne Oberfläche), `cad/read_bom.py` (Stückliste, Kennwerte und Prüfungen aus den Bauteilen des Modells). Für 1 Stellplatz / 5° ist `bom` gleich `result_ok_1_stellplatz.json`; 2/25° und 3200 → 4200 mm stimmen ebenfalls (`cad/test_run_job_freecad.py`).
+
+### Stand der Integration
+
+CSV und PDF entstehen im FreeCAD-Prozess aus der ausgelesenen Stückliste.
+Der API-Bau fordert FCStd, CSV und PDF an. GLB ist Teil von B03. Eine direkte
+GLB-Anforderung an den Runner liefert in B02 `export_failed`.
+
+Die Korrektur der Kopfbänder ist seit Commit `7361c40` enthalten.
+Beide Beispiel-Carports sind über `POST /build`, die Stückliste und die
+Datei-Downloads unter macOS mit FreeCAD 1.1.4 geprüft. Der jeweils
+gespeicherte Bau gehört zum aktuellen Antwortstand des Entwurfs.
+
+### Hinweise für den Adapter (unter Windows mit freecadcmd 1.1.4 nachgestellt)
+| Fall | Verhalten |
+|---|---|
+| `out_dir`, `TIMBERTALK_JOB` mit „ü“ oder 测试 | funktioniert (Test `test_non_ascii_out_dir`) |
+| Pfad zu `run_job.py` mit „ö“ | Skript läuft **nicht** („[Unknown file]“), aber Exit 0, keine result.json |
+| Pfad zu `run_job.py` mit 测试 | Absturz („Application unexpectedly terminated“), Exit 1 |
+| `--user-cfg`/`--system-cfg` in einem Pfad mit „ü“ | freecadcmd startet nicht, Exit 101 |
+| unbehandelte Ausnahme in einem Skript | Exit **0** |
+| Ausgabe auf stdout/stderr | in der ANSI-Codepage (z. B. GBK), nicht UTF-8 |
+
+Vorschläge:
+- Erfolg nur an `result.json` erkennen, nicht am Exit-Code; fehlt sie: `result_missing` (wie im Vertrag).
+- Skriptpfad und cfg-Dateien ASCII halten; sonst den Prozess mit `cwd` = Ordner von `run_job.py` und relativem Namen `run_job.py` starten oder den 8.3-Kurznamen nehmen (beides nachgestellt, läuft).
+- stdout/stderr als Bytes lesen und mit `errors="replace"` dekodieren, nur fürs Log. `run_job.py` stellt seine eigene Ausgabe auf `errors="backslashreplace"` um, damit eine Meldung mit „ü“ nicht vor dem Schreiben von result.json abbricht.
+- result.json wird über eine eindeutige Hilfsdatei `result.json.<zufall>.tmp` im selben Ordner + Umbenennen geschrieben; scheitert das, wird die Hilfsdatei gelöscht. Eine übrig gebliebene `result.json.*.tmp` bedeutet also einen harten Abbruch (z. B. Zeitlimit).
+- Offen für die Integration: eigener Laufordner je Bau und Erkennen einer alten result.json aus einem früheren Lauf (z. B. vorher löschen) – regeln Adapter und CAD-Teil gemeinsam.
+
 ## Nicht dabei
 - KI
 - GLB-Export und 3D-Ansicht (B03)
@@ -35,3 +66,16 @@ Aus einer `job.json` entstehen ohne Oberfläche ein FreeCAD-Modell, die Stückli
 ## Neues Konzept fürs Team
 - **Prozessgrenze statt Import**: Das Backend startet `freecadcmd` als eigenen Prozess mit Zeitlimit und spricht nur über `job.json`/`result.json` mit ihm. So stürzt der Webserver nie mit FreeCAD ab, und beide Seiten lassen sich getrennt testen.
 - **Stückliste aus der Geometrie**: Längen und Volumen werden aus den Bauteilen des gebauten Modells gelesen (`Shape.Volume`), nicht parallel berechnet. Modell und Liste können so nicht auseinanderlaufen.
+
+## Lokaler Integrationsstand des Adapters und Exports
+
+`cad/adapter.py` liest FreeCAD-Ergebnisse ausschließlich aus einem neuen
+Laufordner und begrenzt die Laufzeit. `cad/export_bom.py` schreibt CSV und
+PDF ohne zusätzliche Abhängigkeiten im FreeCAD-Prozess. Pfade in der
+Adapter-Antwort sind relativ zum Entwurfsordner, während die gespeicherte
+result.json Pfade relativ zum Laufordner enthält. Die Signatur, Exportseite
+und GLB-Fehlerbehandlung sind Vorschläge zur Abstimmung mit Peter.
+
+Alte erfolgreiche Laufordner bleiben vorerst erhalten, damit Downloads,
+die bereits einen Pfad geöffnet haben, beim Neubau weiter funktionieren.
+Eine Aufbewahrungsregel mit sicherer Bereinigung ist ein Folgepunkt.

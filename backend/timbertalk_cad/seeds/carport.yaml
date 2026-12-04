@@ -1,7 +1,7 @@
 # AP-2.5: vorläufiger Schema-Entwurf, keine formale Abnahme / Bauausführung.
 template_id: carport
 schema_version: "0.1.0"
-template_revision: "0.1.0-draft.5"
+template_revision: "0.1.0-draft.6"
 status: draft_not_accepted
 locale: de-DE
 title: Carport – Bedarf und Geometrie
@@ -282,7 +282,7 @@ nodes:
     help_de: Auch ein Flachdach erhält keine automatisch angenommene Neigung.
     type: number
     unit: deg
-    bounds: {minimum: 0, maximum: null, scope: representation_only}
+    bounds: {minimum: 0, maximum: 89.9, scope: representation_only}
     default: null
     required: true
     depends_on: [roof_form]
