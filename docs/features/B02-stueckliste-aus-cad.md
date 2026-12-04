@@ -28,8 +28,16 @@ Aus einer `job.json` entstehen ohne Oberfläche ein FreeCAD-Modell, die Stückli
 ## Stand CAD-Teil (WIP, `feature/b02-cad-headless`)
 Noch **nicht abgenommen**. Fertig: `cad/run_job.py` (job.json lesen und prüfen, result.json immer schreiben), `cad/build_carport.py` (Teil A des Makros v2 ohne Oberfläche), `cad/read_bom.py` (Stückliste, Kennwerte und Prüfungen aus den Bauteilen des Modells). Für 1 Stellplatz / 5° ist `bom` gleich `result_ok_1_stellplatz.json`; 2/25° und 3200 → 4200 mm stimmen ebenfalls (`cad/test_run_job_freecad.py`).
 
-### Bekannte Probleme
-- **P1 – `ok: true`, obwohl angeforderte Dateien fehlen.** Vertrag (Abschnitt 2): `ok` nur, wenn alle Dateien aus `outputs` geschrieben sind. `run_job.py` schreibt nur `carport.FCStd`; bei `outputs: ["fcstd", "csv", "pdf", "glb"]` fehlen CSV/PDF/GLB, trotzdem `ok: true`. Offen bei Peter: Entstehen CSV/PDF im Backend (aus `bom` in result.json) oder in freecadcmd? Wie wird eine `glb`-Anforderung in B02 behandelt (B03)? Erst danach wird `ok` endgültig festgelegt.
+### Stand der Integration
+
+CSV und PDF entstehen im FreeCAD-Prozess aus der ausgelesenen Stückliste.
+Der API-Bau fordert FCStd, CSV und PDF an. GLB ist Teil von B03. Eine direkte
+GLB-Anforderung an den Runner liefert in B02 `export_failed`.
+
+Die Korrektur der Kopfbänder ist seit Commit `7361c40` enthalten.
+Beide Beispiel-Carports sind über `POST /build`, die Stückliste und die
+Datei-Downloads unter macOS mit FreeCAD 1.1.4 geprüft. Der jeweils
+gespeicherte Bau gehört zum aktuellen Antwortstand des Entwurfs.
 
 ### Hinweise für den Adapter (unter Windows mit freecadcmd 1.1.4 nachgestellt)
 | Fall | Verhalten |
@@ -58,3 +66,12 @@ Vorschläge:
 ## Neues Konzept fürs Team
 - **Prozessgrenze statt Import**: Das Backend startet `freecadcmd` als eigenen Prozess mit Zeitlimit und spricht nur über `job.json`/`result.json` mit ihm. So stürzt der Webserver nie mit FreeCAD ab, und beide Seiten lassen sich getrennt testen.
 - **Stückliste aus der Geometrie**: Längen und Volumen werden aus den Bauteilen des gebauten Modells gelesen (`Shape.Volume`), nicht parallel berechnet. Modell und Liste können so nicht auseinanderlaufen.
+
+## Lokaler Integrationsstand des Adapters und Exports
+
+`cad/adapter.py` liest FreeCAD-Ergebnisse ausschließlich aus einem neuen
+Laufordner und begrenzt die Laufzeit. `cad/export_bom.py` schreibt CSV und
+PDF ohne zusätzliche Abhängigkeiten im FreeCAD-Prozess. Pfade in der
+Adapter-Antwort sind relativ zum Entwurfsordner, während die gespeicherte
+result.json Pfade relativ zum Laufordner enthält. Die Signatur, Exportseite
+und GLB-Fehlerbehandlung sind Vorschläge zur Abstimmung mit Peter.

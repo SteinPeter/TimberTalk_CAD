@@ -32,7 +32,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from timbertalk_cad.cad import build_carport, read_bom  # noqa: E402
+from timbertalk_cad.cad import build_carport, export_bom, read_bom  # noqa: E402
 
 JOB_VERSION = 1
 JOB_ENV = "TIMBERTALK_JOB"
@@ -241,11 +241,6 @@ def make_result(job, freecad_version, files=None, bom=None, kennwerte=None, chec
 
     `ok` ist genau dann true, wenn es keine Fehler gibt.
 
-    BEKANNTES PROBLEM (P1, offen): Laut Vertrag ist `ok` nur true, wenn ALLE in `outputs`
-    angeforderten Dateien geschrieben sind. FreeCAD schreibt hier nur carport.FCStd; csv/pdf
-    (laut Aufgabenteilung im Backend?) und glb (B03) fehlen, trotzdem ist `ok` true. Wartet auf
-    Peters Entscheidung, wo CSV/PDF entstehen und wie eine glb-Anforderung behandelt wird.
-    Bis dahin gilt dieser Stand nicht als abgenommen (docs/features/B02-stueckliste-aus-cad.md).
     """
     errors = list(errors or [])
     version = job.get("job_version") if isinstance(job, dict) else None
@@ -316,12 +311,22 @@ def run(job_path, freecad_version):
     try:
         # Stückliste aus dem gebauten Modell lesen (nicht berechnen).
         bom, kennwerte, checks, errors = read_bom.read_bom(doc, params, build_carport.rafter_count(params))
+        roof = doc.getObject("DachGruppe").Group
+        kennwerte["gesamthoehe_mm"] = read_bom.round_mm(max(part.Shape.BoundBox.ZMax for part in roof))
         try:
             if "fcstd" in job["outputs"]:
                 # Auch bei bom_mismatch speichern: Die Datei hilft bei der Fehlersuche.
                 files["fcstd"] = build_carport.save_model(doc, target_dir)
         except Exception as exc:  # noqa: BLE001
             errors.append(make_error("export_failed", "carport.FCStd konnte nicht gespeichert werden: {}".format(exc)))
+        for kind in job["outputs"]:
+            if kind == "glb":
+                errors.append(make_error("export_failed", "GLB wird erst mit B03 unterstützt."))
+            elif kind in export_bom.FILENAMES and not any(error["code"] == "bom_mismatch" for error in errors):
+                try:
+                    files[kind] = export_bom.export_bom(kind, target_dir, bom)
+                except (OSError, ValueError) as exc:
+                    errors.append(make_error("export_failed", f"{kind.upper()} konnte nicht gespeichert werden: {exc}"))
     finally:
         build_carport.close_model(doc)
 

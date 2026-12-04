@@ -1,4 +1,4 @@
-"""Tests für die Platzhalter GET /designs/{id}/bom und /files/{art} (bis B02)."""
+"""Fehlerfälle für Stückliste, Dateien und Bau."""
 
 import pytest
 
@@ -38,8 +38,7 @@ def test_existing_design_is_not_built(client, path):
     assert errors[0]["meldung"].startswith(f"Entwurf {design['id']} ist noch nicht gebaut.")
 
 
-def test_build_endpoint_does_not_exist_yet(client):
-    # POST /build kommt erst mit B02.
+def test_incomplete_design_cannot_be_built(client):
     design = new_design(client)
 
-    assert client.post(f"/api/cad/designs/{design['id']}/build").status_code in (404, 405)
+    assert client.post(f"/api/cad/designs/{design['id']}/build").status_code == 409

@@ -207,11 +207,11 @@ Ersetzt **alle** Antworten des Nutzers (nicht gesendete werden gelöscht). `null
 Ungültige Werte werden gespeichert und als Fehler gemeldet. Antworten auf unbekannte oder nicht gefragte Knoten werden **nicht** gespeichert; ihr Fehler (`unknown_node`, `not_asked`) steht nur in dieser Antwort, nicht in einem späteren GET. `complete` ist `true`, wenn `errors` leer ist. Warnungen blockieren nicht.
 
 ### POST /designs/{id}/build
-Baut synchron (Zeitlimit siehe offener Punkt 5). Voraussetzung: `complete` und keine Warnung `cad_not_supported`.
+Baut synchron (Zeitlimit siehe offener Punkt 5). Voraussetzung: `complete` und keine Warnung `cad_not_supported`. B02 fordert FCStd, CSV und PDF an. GLB folgt in B03.
 ```json
 → (kein Inhalt)
 200
-{ "ok": true, "files": ["fcstd", "csv", "pdf", "glb"],
+{ "ok": true, "files": ["fcstd", "csv", "pdf"],
   "kennwerte": { "dachbreite_mm": 3980, "hoehe_hinterer_pfosten_mm": 2950, "anzahl_sparren": 7, "…": "…" },
   "checks": [ { "id": "kopfband_unter_lichter_hoehe", "ok": false, "meldung": "Die Kopfbänder reichen …" } ] }
 ```
@@ -227,7 +227,6 @@ Fehler: `409` bei unvollständigen Antworten oder `cad_not_supported` (`errors` 
 ```
 Noch nicht gebaut: `404` mit Code `not_built`.
 
-**Platzhalter bis B02**: Der Endpunkt existiert schon und antwortet für jeden vorhandenen Entwurf mit `404 not_built`, für einen unbekannten mit `404 not_found` (und `503 db_missing` ohne Datenbank). B02 ersetzt ihn durch die echte Logik.
 
 ### GET /designs/{id}/files/{art}
 `art` ∈ `fcstd`, `csv`, `pdf`, `glb`. Liefert die Datei als Download.
@@ -241,7 +240,6 @@ Noch nicht gebaut: `404` mit Code `not_built`.
 
 Unbekannte `art`: `404` `unknown_file_type`; noch nicht gebaut: `404` `not_built`. Reihenfolge der Prüfung: Entwurf (`not_found`), dann `art` (`unknown_file_type`), dann Bau (`not_built`).
 
-**Platzhalter bis B02**: Der Endpunkt existiert schon und antwortet nur mit diesen drei Fehlern, für einen vorhandenen Entwurf mit bekannter `art` also immer `404 not_built`. B02 ersetzt ihn durch die echte Logik. `POST /designs/{id}/build` gibt es noch nicht.
 
 ## 4. Versionierung
 

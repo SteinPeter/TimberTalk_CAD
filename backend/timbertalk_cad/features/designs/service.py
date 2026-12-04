@@ -2,10 +2,14 @@
 
 import json
 from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
 
 from sqlmodel import Session, select
 
+from timbertalk_cad.cad import adapter, run_job
 from timbertalk_cad.errors import problem
+from timbertalk_cad.settings import get_settings
 from timbertalk_cad.features.designs.models import SOURCE_DEFAULT, SOURCE_USER, CadAnswer, CadDesign
 from timbertalk_cad.features.designs.rules import evaluate, show, term
 from timbertalk_cad.features.templates.models import CadTemplate
@@ -161,6 +165,7 @@ def design_response(session: Session, design: CadDesign) -> dict:
             answers[node["id"]] = value
             if answer.confirmed:
                 confirmations.append(node["id"])
+    build = load_build(design)
     return {
         "id": design.id,
         "template_id": design.template_id,
@@ -172,23 +177,91 @@ def design_response(session: Session, design: CadDesign) -> dict:
         "confirmations": confirmations,
         "fixed_values": fixed_values,
         **check_design(session, design, tree),
-        "build": None,  # kommt mit B02
+        "build": build_summary(build) if build is not None else None,
     }
 
 
-# --- Bau-Ergebnisse (Platzhalter bis B02) ------------------------------------
 
-# Dateiarten von GET /designs/{id}/files/{art} (docs/schnittstellen.md, Abschnitt 3).
 FILE_KINDS = ("fcstd", "csv", "pdf", "glb")
+BUILD_OUTPUTS = ("fcstd", "csv", "pdf")
 
 
 def is_file_kind(art: str) -> bool:
     return art in FILE_KINDS
 
 
-def is_built(design: CadDesign) -> bool:
-    """Platzhalter: Vor B02 gibt es keinen Bau, also ist kein Entwurf gebaut.
+def build_directory(design: CadDesign) -> Path:
+    # Jeder Antwortstand bekommt eigene Ergebnisse. Ein alter Bau kann nach
+    # parallelem Speichern keinen neueren Stand als gebaut erscheinen lassen.
+    revision = design.updated_at.strftime("%Y%m%dT%H%M%S%f")
+    return get_settings().designs_dir.resolve() / str(design.id) / revision
 
-    B02 ersetzt das durch die echte Prüfung (gespeichertes Bau-Ergebnis).
-    """
-    return False
+
+def load_build(design: CadDesign) -> dict | None:
+    try:
+        return json.loads((build_directory(design) / "result.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+
+
+def build_summary(result: dict) -> dict:
+    return {
+        "status": "ok" if result["ok"] else "failed",
+        "built_at": result["built_at"],
+        "files": list(result["files"]) if result["ok"] else [],
+        "errors": [problem(None, error["code"], error["meldung"]) for error in result["errors"]],
+    }
+
+
+def build_design(session: Session, design: CadDesign) -> tuple[int, dict]:
+    tree = design_tree(session, design)
+    data = design_response(session, design)
+    errors = data["errors"] + [warning for warning in data["warnings"] if warning["code"] == "cad_not_supported"]
+    if errors:
+        return 409, {"errors": errors}
+
+    answers = {**data["fixed_values"], **{key: data["answers"][key] for key in data["visible_nodes"] if key in data["answers"]}}
+    params = {}
+    for node in tree["nodes"]:
+        if node.get("cad_alias") and node["id"] in answers:
+            value = answers[node["id"]]
+            # JSON-Zahlen für Winkel, Maße und Anzahlen bleiben ganze mm bzw. int.
+            params[node["cad_alias"]] = float(value) if isinstance(value, Decimal) else value
+
+    directory = build_directory(design)
+    job = {
+        "job_version": run_job.JOB_VERSION, "design_id": design.id,
+        "template": design.template_id, "template_revision": design.template_revision,
+        "params": params, "outputs": list(BUILD_OUTPUTS), "out_dir": str(directory),
+    }
+    # SQLite-Lesetransaktion vor dem separaten FreeCAD-Prozess beenden.
+    session.rollback()
+    result = adapter.run_job(job)
+    result["built_at"] = now().isoformat()
+    directory.mkdir(parents=True, exist_ok=True)
+    run_job.write_result(directory, result)
+    if not result["ok"]:
+        errors = build_summary(result)["errors"]
+        status = 504 if any(error["code"] == "freecad_timeout" for error in errors) else 422
+        return status, {"errors": errors}
+    return 200, {"ok": True, "files": list(result["files"]), "kennwerte": result["kennwerte"], "checks": result["checks"]}
+
+
+def bom_response(design: CadDesign) -> dict | None:
+    result = load_build(design)
+    if not result or not result["ok"]:
+        return None
+    return {
+        "design_id": design.id, "template_revision": design.template_revision, "rows": result["bom"],
+        **{key: result["kennwerte"][key] for key in ("volumen_holz_m3", "volumen_gesamt_m3")},
+    }
+
+
+def built_file(design: CadDesign, art: str) -> Path | None:
+    result = load_build(design)
+    relative = result["files"].get(art) if result and result["ok"] else None
+    if relative is None:
+        return None
+    directory = build_directory(design)
+    path = (directory / relative).resolve()
+    return path if path.is_relative_to(directory) and path.is_file() else None

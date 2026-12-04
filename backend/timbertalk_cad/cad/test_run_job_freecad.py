@@ -77,6 +77,7 @@ def run_freecad(tmp_path, name, out_dir=None, **changes):
     out_dir = out_dir or tmp_path
     job = json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
     job["out_dir"] = str(out_dir)
+    job["outputs"].remove("glb")  # GLB gehört zu B03.
     job["params"].update(changes)
     job_path = out_dir / "job.json"
     job_path.write_text(json.dumps(job, ensure_ascii=False), encoding="utf-8")
@@ -161,7 +162,8 @@ def test_one_space_result_matches_example(tmp_path):
 
     assert result["errors"] == []
     assert result["bom"] == example["bom"]
-    brace_keys = {"unterkante_kopfband_mm"}
+    assert result["kennwerte"]["gesamthoehe_mm"] > result["kennwerte"]["hoehe_hinterer_pfosten_mm"]
+    brace_keys = {"unterkante_kopfband_mm", "gesamthoehe_mm"}
     assert {k: v for k, v in result["kennwerte"].items() if k not in brace_keys} == \
         {k: v for k, v in example["kennwerte"].items() if k not in brace_keys}
     assert [c for c in result["checks"] if c["id"] != "kopfband_unter_lichter_hoehe"] == \

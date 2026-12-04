@@ -3,6 +3,7 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlmodel import Session
 
@@ -58,9 +59,15 @@ def put_answers(design_id: int, body: AnswersPut, session: Session | None = Depe
     return service.put_answers(session, design, body.answers, body.confirmations)
 
 
-# --- Platzhalter bis B02 -------------------------------------------------------
-# Antworten schon jetzt im vereinbarten Format, damit das Frontend auf
-# 404 not_built reagieren kann. B02 ersetzt sie durch die echte Logik.
+@router.post("/designs/{design_id}/build")
+def build_design(design_id: int, session: Session | None = Depends(get_session)):
+    if session is None:
+        return database_missing()
+    design = service.get_design(session, design_id)
+    if design is None:
+        return design_not_found(design_id)
+    status, payload = service.build_design(session, design)
+    return payload if status == 200 else error_response(status, *payload["errors"])
 
 
 def not_built(design_id: int):
@@ -76,9 +83,8 @@ def get_bom(design_id: int, session: Session | None = Depends(get_session)):
     design = service.get_design(session, design_id)
     if design is None:
         return design_not_found(design_id)
-    if not service.is_built(design):
-        return not_built(design_id)
-    raise NotImplementedError("Stückliste kommt mit B02.")  # vor B02 nicht erreichbar
+    result = service.bom_response(design)
+    return result if result is not None else not_built(design_id)
 
 
 @router.get("/designs/{design_id}/files/{art}")
@@ -91,6 +97,13 @@ def get_file(design_id: int, art: str, session: Session | None = Depends(get_ses
     if not service.is_file_kind(art):
         kinds = ", ".join(service.FILE_KINDS)
         return error_response(404, problem(None, "unknown_file_type", f"Die Dateiart „{art}“ gibt es nicht. Möglich sind: {kinds}."))
-    if not service.is_built(design):
+    path = service.built_file(design, art)
+    if path is None:
         return not_built(design_id)
-    raise NotImplementedError("Dateien kommen mit B02.")  # vor B02 nicht erreichbar
+    media_type, filename = {
+        "fcstd": ("application/octet-stream", f"carport_{design_id}.FCStd"),
+        "csv": ("text/csv", f"stueckliste_{design_id}.csv"),
+        "pdf": ("application/pdf", f"stueckliste_{design_id}.pdf"),
+        "glb": ("model/gltf-binary", f"carport_{design_id}.glb"),
+    }[art]
+    return FileResponse(path, filename=filename, media_type=media_type)
