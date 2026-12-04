@@ -28,8 +28,8 @@ def _write_pdf(path, rows):
                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
     pages = []
     for offset in range(0, max(1, len(rows)), 36):
-        commands = [b"BT /F1 17 Tf 40 797 Td (TimberTalk - Carport-Stueckliste) Tj ET"]
-        table = [("Bauteil", "Material", "Querschnitt mm", "Laenge mm", "Anzahl", "Volumen m3")]
+        commands = [b"BT /F1 17 Tf 40 797 Td (%s) Tj ET" % _pdf_string("TimberTalk - Carport-Stückliste")]
+        table = [("Bauteil", "Material", "Querschnitt mm", "Länge mm", "Anzahl", "Volumen m3")]
         table.extend(rows[offset:offset + 36])
         for index, row in enumerate(table):
             y = 765 - index * 19
@@ -67,7 +67,7 @@ def export_bom(kind, directory, bom):
         with path.open("w", encoding="utf-8-sig", newline="") as stream:
             writer = csv.writer(stream, delimiter=";")
             writer.writerow(FIELDS)
-            writer.writerows(rows)
+            writer.writerows((*row[:-1], row[-1].replace(".", ",")) for row in rows)
     else:
         _write_pdf(path, rows)
     return name

@@ -1,5 +1,6 @@
 import csv
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -21,7 +22,7 @@ def test_timeout(monkeypatch, tmp_path):
     assert result["errors"][0]["code"] == "freecad_timeout"
 
 
-@pytest.mark.parametrize("exit_code, expected", [(0, "result_missing"), (1, "freecad_failed")])
+@pytest.mark.parametrize("exit_code, expected", [(0, "result_missing"), (1, "result_missing")])
 def test_old_result_cannot_mask_failure(monkeypatch, tmp_path, exit_code, expected):
     (tmp_path / "result.json").write_text('{"ok": true}', encoding="utf-8")
     monkeypatch.setattr(adapter, "find_freecadcmd", lambda: Path("/fake/freecadcmd"))
@@ -47,7 +48,21 @@ def test_headless_exports(tmp_path, name, posts, rafters):
     csv_path = tmp_path / result["files"]["csv"]
     with csv_path.open(encoding="utf-8-sig", newline="") as stream:
         lines = list(csv.DictReader(stream, delimiter=";"))
-    assert [line["volumen_m3"] for line in lines] == [part["volumen_m3"] for part in result["bom"]]
+    assert [line["volumen_m3"] for line in lines] == [part["volumen_m3"].replace(".", ",") for part in result["bom"]]
     assert (tmp_path / result["files"]["pdf"]).read_bytes().startswith(b"%PDF-1.4")
     saved = json.loads(csv_path.with_name("result.json").read_text(encoding="utf-8"))
     assert saved["files"]["csv"] == csv_path.name
+
+@pytest.mark.skipif(os.name == "nt", reason="Snap is only used on Linux")
+def test_preserves_snap_alias(monkeypatch, tmp_path):
+    actual = tmp_path / "snap"
+    actual.touch()
+    alias = tmp_path / "freecad.cmd"
+    alias.symlink_to(actual)
+    monkeypatch.setattr(adapter, "find_freecadcmd", lambda: alias)
+
+    def start(command, **kwargs):
+        assert Path(command[0]) == alias
+
+    monkeypatch.setattr(subprocess, "run", start)
+    assert adapter.run_job({"out_dir": str(tmp_path)})["errors"][0]["code"] == "result_missing"

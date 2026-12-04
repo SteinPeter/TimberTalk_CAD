@@ -2,7 +2,6 @@
 
 import json
 from datetime import UTC, datetime
-from decimal import Decimal
 from pathlib import Path
 
 from sqlmodel import Session, select
@@ -119,6 +118,7 @@ def put_answers(session: Session, design: CadDesign, answers: dict, confirmation
     timestamp = now()
     pk_to_id = {node["pk"]: node["id"] for node in tree["nodes"]}
     existing = {pk_to_id[a.decision_pk]: a for a in stored_answers(session, design) if a.source == SOURCE_USER}
+    changed = set(existing) != set(new_values)
     for node_id, answer in existing.items():
         if node_id not in new_values:
             session.delete(answer)
@@ -126,14 +126,19 @@ def put_answers(session: Session, design: CadDesign, answers: dict, confirmation
         answer = existing.get(node_id) or CadAnswer(
             design_pk=design.id, decision_pk=nodes[node_id]["pk"], source=SOURCE_USER, value_text=text, updated_at=timestamp
         )
+        confirmed = node_id in confirmations
+        if node_id in existing and answer.value_text == text and answer.confirmed == confirmed:
+            continue
+        changed = True
         answer.value_text = text
-        answer.confirmed = node_id in confirmations
+        answer.confirmed = confirmed
         answer.updated_at = timestamp
         session.add(answer)
-    design.updated_at = timestamp
-    session.add(design)
-    session.commit()
-    session.refresh(design)
+    if changed:
+        design.updated_at = timestamp
+        session.add(design)
+        session.commit()
+        session.refresh(design)
 
     result = check_design(session, design, tree)
     result["errors"] = request_errors + result["errors"]
@@ -199,8 +204,24 @@ def build_directory(design: CadDesign) -> Path:
 
 def load_build(design: CadDesign) -> dict | None:
     try:
-        return json.loads((build_directory(design) / "result.json").read_text(encoding="utf-8"))
-    except FileNotFoundError:
+        result = json.loads((build_directory(design) / "result.json").read_text(encoding="utf-8"))
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("built_at"), str)
+            or not all(isinstance(result.get(key), kind) for key, kind in adapter.RESULT_FIELDS.items())
+            or not all(
+                isinstance(error, dict) and isinstance(error.get("code"), str)
+                and isinstance(error.get("meldung"), str) for error in result["errors"]
+            )
+            or not all(isinstance(name, str) for name in result["files"].values())
+            or (result["ok"] and not all(
+                isinstance(result["kennwerte"].get(key), str)
+                for key in ("volumen_holz_m3", "volumen_gesamt_m3")
+            ))
+        ):
+            return None
+        return result
+    except (OSError, ValueError):
         return None
 
 
@@ -224,9 +245,7 @@ def build_design(session: Session, design: CadDesign) -> tuple[int, dict]:
     params = {}
     for node in tree["nodes"]:
         if node.get("cad_alias") and node["id"] in answers:
-            value = answers[node["id"]]
-            # JSON-Zahlen für Winkel, Maße und Anzahlen bleiben ganze mm bzw. int.
-            params[node["cad_alias"]] = float(value) if isinstance(value, Decimal) else value
+            params[node["cad_alias"]] = answers[node["id"]]
 
     directory = build_directory(design)
     job = {

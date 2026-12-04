@@ -78,4 +78,10 @@ Für B02 `outputs: ["fcstd", "csv", "pdf"]` anfordern. Die gemeinsamen
 Beispiele enthalten zusätzlich GLB für B03. Im lokalen Integrationsstand
 meldet der Runner dafür `export_failed` und liefert die übrigen Ausgaben.
 Im API-Bau (`POST /api/cad/designs/{id}/build`) werden nur die drei B02-Dateien angefordert.
-Unter Windows muss der temporäre Pfad für die FreeCAD-Konfiguration ASCII sein.
+Unter Windows verwendet der Adapter für die FreeCAD-Konfiguration einen
+ASCII-Pfad. Bei einem Unicode-Temp-Pfad versucht er den Ausgabeordner oder
+den öffentlichen Benutzerordner. Falls keiner geeignet ist, `TEMP` auf
+einen beschreibbaren ASCII-Ordner setzen.
+
+Die CSV-Datei verwendet Semikolon und Dezimalkomma für deutsches Excel.
+Die JSON-Stückliste behält den Dezimalpunkt gemäß Schnittstellenvertrag.

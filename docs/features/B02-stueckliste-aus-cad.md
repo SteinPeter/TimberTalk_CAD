@@ -75,3 +75,7 @@ PDF ohne zusätzliche Abhängigkeiten im FreeCAD-Prozess. Pfade in der
 Adapter-Antwort sind relativ zum Entwurfsordner, während die gespeicherte
 result.json Pfade relativ zum Laufordner enthält. Die Signatur, Exportseite
 und GLB-Fehlerbehandlung sind Vorschläge zur Abstimmung mit Peter.
+
+Alte erfolgreiche Laufordner bleiben vorerst erhalten, damit Downloads,
+die bereits einen Pfad geöffnet haben, beim Neubau weiter funktionieren.
+Eine Aufbewahrungsregel mit sicherer Bereinigung ist ein Folgepunkt.

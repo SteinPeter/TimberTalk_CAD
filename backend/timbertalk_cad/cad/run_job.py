@@ -311,8 +311,6 @@ def run(job_path, freecad_version):
     try:
         # Stückliste aus dem gebauten Modell lesen (nicht berechnen).
         bom, kennwerte, checks, errors = read_bom.read_bom(doc, params, build_carport.rafter_count(params))
-        roof = doc.getObject("DachGruppe").Group
-        kennwerte["gesamthoehe_mm"] = read_bom.round_mm(max(part.Shape.BoundBox.ZMax for part in roof))
         try:
             if "fcstd" in job["outputs"]:
                 # Auch bei bom_mismatch speichern: Die Datei hilft bei der Fehlersuche.

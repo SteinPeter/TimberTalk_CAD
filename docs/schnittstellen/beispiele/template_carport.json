@@ -1,6 +1,6 @@
 {
   "template_id": "carport",
-  "template_revision": "0.1.0-draft.5",
+  "template_revision": "0.1.0-draft.6",
   "status": "draft_not_accepted",
   "title": "Carport – Bedarf und Geometrie",
   "locale": "de-DE",
@@ -233,7 +233,7 @@
       "unit": "deg",
       "bounds": {
         "minimum": 0,
-        "maximum": null
+        "maximum": 89.9
       },
       "required": true,
       "default": null,

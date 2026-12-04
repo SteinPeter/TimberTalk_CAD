@@ -100,3 +100,8 @@ def test_invalid_values_build_nothing(tmp_path):
     assert result["ok"] is False
     assert [e["code"] for e in result["errors"]] == ["params_invalid"]
     assert not (tmp_path / "carport.FCStd").exists()
+
+
+@pytest.mark.parametrize("angle", [-1, 90, 120])
+def test_invalid_roof_pitch_rejected_before_build(angle):
+    assert [error["code"] for error in build_carport.check_values(params(dachwinkel=angle))] == ["params_invalid"]

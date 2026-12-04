@@ -86,6 +86,10 @@ def check_values(params):
     if params["dach_ueberstand"] < 0:
         errors.append(_error("Der Dachüberstand darf nicht negativ sein ({} mm).".format(params["dach_ueberstand"])))
 
+    angle = params["dachwinkel"]
+    if not 0 <= angle <= 89.9:
+        errors.append(_error("Die Dachneigung muss zwischen 0 und 89,9 Grad liegen."))
+
     post = params["pfosten"]
     if post > 0:
         for alias, word in (("lichte_breite", "Breite"), ("lichte_tiefe", "Tiefe")):

@@ -18,7 +18,7 @@ def test_timeout_at_api(client, monkeypatch, tmp_path):
     design_id = new_design(client)["id"]
     put(client, design_id, DEMO_ONE)
     monkeypatch.setattr(service.adapter, "run_job", lambda job: {
-        "ok": False, "files": {}, "errors": [{"code": "freecad_timeout", "meldung": "Zeitlimit"}],
+        "ok": False, "files": {}, "bom": [], "kennwerte": {}, "checks": [], "errors": [{"code": "freecad_timeout", "meldung": "Zeitlimit"}],
     })
     endpoint = f"/api/cad/designs/{design_id}"
     assert client.post(f"{endpoint}/build").status_code == 504
@@ -48,6 +48,19 @@ def test_build_and_download(client, monkeypatch, tmp_path, answers, confirmation
         file = client.get(f"{endpoint}/files/{kind}")
         assert file.status_code == 200 and file.content
     assert client.get(f"{endpoint}/files/glb").status_code == 404
+    put(client, design_id, answers, confirmations)
+    assert client.get(f"{endpoint}/files/pdf").status_code == 200
     put(client, design_id, {**answers, "inner_depth": 5200}, confirmations)
     assert client.get(endpoint).json()["build"] is None
     assert client.get(f"{endpoint}/files/pdf").status_code == 404
+
+
+def test_corrupt_result_is_not_built(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("TIMBERTALK_DESIGNS_DIR", str(tmp_path / "designs"))
+    design_id = new_design(client)["id"]
+    endpoint = f"/api/cad/designs/{design_id}"
+    monkeypatch.setattr(service, "build_directory", lambda design: tmp_path)
+    for content in ("{kaputt", '{"ok": true}'):
+        (tmp_path / "result.json").write_text(content, encoding="utf-8")
+        assert client.get(endpoint).json()["build"] is None
+        assert client.get(f"{endpoint}/bom").status_code == 404

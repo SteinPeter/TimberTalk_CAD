@@ -162,8 +162,7 @@ def test_one_space_result_matches_example(tmp_path):
 
     assert result["errors"] == []
     assert result["bom"] == example["bom"]
-    assert result["kennwerte"]["gesamthoehe_mm"] > result["kennwerte"]["hoehe_hinterer_pfosten_mm"]
-    brace_keys = {"unterkante_kopfband_mm", "gesamthoehe_mm"}
+    brace_keys = {"unterkante_kopfband_mm"}
     assert {k: v for k, v in result["kennwerte"].items() if k not in brace_keys} == \
         {k: v for k, v in example["kennwerte"].items() if k not in brace_keys}
     assert [c for c in result["checks"] if c["id"] != "kopfband_unter_lichter_hoehe"] == \

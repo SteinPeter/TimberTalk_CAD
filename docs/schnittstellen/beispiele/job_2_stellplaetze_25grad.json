@@ -2,7 +2,7 @@
   "job_version": 1,
   "design_id": 42,
   "template": "carport",
-  "template_revision": "0.1.0-draft.5",
+  "template_revision": "0.1.0-draft.6",
   "params": {
     "stellplaetze": 2,
     "lichte_breite": 6200,

@@ -24,7 +24,7 @@ def count(session: Session, model) -> int:
 def test_start_loads_carport(client):
     with Session(get_engine()) as session:
         template = session.exec(select(CadTemplate)).one()
-        assert (template.template_id, template.template_revision, template.is_current) == ("carport", "0.1.0-draft.5", True)
+        assert (template.template_id, template.template_revision, template.is_current) == ("carport", "0.1.0-draft.6", True)
         assert count(session, CadDecision) == 27
         assert count(session, CadOption) == 17
         assert count(session, CadPlausibilityRule) == 5
@@ -79,7 +79,7 @@ def test_missing_database_is_not_created(tmp_path, monkeypatch):
 
 def test_new_revision_is_added_and_old_designs_keep_theirs(client, carport):
     old_design = client.post("/api/cad/designs", json={"template_id": "carport"}).json()
-    carport["template_revision"] = "0.1.0-draft.6"
+    carport["template_revision"] = "0.1.0-draft.7"
     carport["nodes"][0]["question_de"] = "Wie wird der Carport genutzt?"
 
     with Session(get_engine()) as session:
@@ -87,13 +87,13 @@ def test_new_revision_is_added_and_old_designs_keep_theirs(client, carport):
         assert created is True
         assert count(session, CadTemplate) == 2
         currents = session.exec(select(CadTemplate).where(CadTemplate.is_current == True)).all()  # noqa: E712
-        assert [t.template_revision for t in currents] == ["0.1.0-draft.6"]
+        assert [t.template_revision for t in currents] == ["0.1.0-draft.7"]
 
     old = client.get(f"/api/cad/designs/{old_design['id']}").json()
     new = client.post("/api/cad/designs", json={"template_id": "carport"}).json()
     questionnaire = client.get("/api/cad/templates/carport").json()
-    assert old["template_revision"] == "0.1.0-draft.5"
-    assert new["template_revision"] == "0.1.0-draft.6"
+    assert old["template_revision"] == "0.1.0-draft.6"
+    assert new["template_revision"] == "0.1.0-draft.7"
     assert questionnaire["nodes"][0]["question_de"] == "Wie wird der Carport genutzt?"
 
 
