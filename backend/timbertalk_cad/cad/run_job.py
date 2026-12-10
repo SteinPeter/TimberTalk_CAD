@@ -32,7 +32,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from timbertalk_cad.cad import build_carport, export_bom, read_bom  # noqa: E402
+from timbertalk_cad.cad import build_carport, export_bom, export_glb, read_bom  # noqa: E402
 
 JOB_VERSION = 1
 JOB_ENV = "TIMBERTALK_JOB"
@@ -317,10 +317,15 @@ def run(job_path, freecad_version):
                 files["fcstd"] = build_carport.save_model(doc, target_dir)
         except Exception as exc:  # noqa: BLE001
             errors.append(make_error("export_failed", "carport.FCStd konnte nicht gespeichert werden: {}".format(exc)))
+        bom_ok = not any(error["code"] == "bom_mismatch" for error in errors)
         for kind in job["outputs"]:
-            if kind == "glb":
-                errors.append(make_error("export_failed", "GLB wird erst mit B03 unterstützt."))
-            elif kind in export_bom.FILENAMES and not any(error["code"] == "bom_mismatch" for error in errors):
+            if kind == "glb" and bom_ok:
+                # export_glb prüft selbst, dass jedes Bauteil der Stückliste als Mesh im GLB steht.
+                try:
+                    files["glb"] = export_glb.export_glb(doc, target_dir)
+                except Exception as exc:  # noqa: BLE001 – FreeCAD wirft verschiedene Fehlerarten
+                    errors.append(make_error("export_failed", "GLB konnte nicht gespeichert werden: {}".format(exc)))
+            elif kind in export_bom.FILENAMES and bom_ok:
                 try:
                     files[kind] = export_bom.export_bom(kind, target_dir, bom)
                 except (OSError, ValueError) as exc:

@@ -188,7 +188,7 @@ def design_response(session: Session, design: CadDesign) -> dict:
 
 
 FILE_KINDS = ("fcstd", "csv", "pdf", "glb")
-BUILD_OUTPUTS = ("fcstd", "csv", "pdf")
+BUILD_OUTPUTS = ("fcstd", "csv", "pdf", "glb")
 
 
 def is_file_kind(art: str) -> bool:

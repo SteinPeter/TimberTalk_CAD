@@ -41,18 +41,33 @@ def test_build_and_download(client, monkeypatch, tmp_path, answers, confirmation
     assert result["kennwerte"]["anzahl_pfosten"] == pfosten
     assert result["kennwerte"]["anzahl_sparren"] == sparren
     assert result["kennwerte"]["unterkante_kopfband_mm"] == 1950
-    assert result["files"] == ["fcstd", "csv", "pdf"]
+    assert result["files"] == ["fcstd", "csv", "pdf", "glb"]
     assert client.get(endpoint).json()["build"]["status"] == "ok"
     assert client.get(f"{endpoint}/bom").json()["rows"]
     for kind in result["files"]:
         file = client.get(f"{endpoint}/files/{kind}")
         assert file.status_code == 200 and file.content
-    assert client.get(f"{endpoint}/files/glb").status_code == 404
     put(client, design_id, answers, confirmations)
     assert client.get(f"{endpoint}/files/pdf").status_code == 200
     put(client, design_id, {**answers, "inner_depth": 5200}, confirmations)
     assert client.get(endpoint).json()["build"] is None
     assert client.get(f"{endpoint}/files/pdf").status_code == 404
+
+
+@pytest.mark.freecad
+def test_build_serves_glb(client, monkeypatch, tmp_path):
+    # Abnahme B03: GET /files/glb liefert das gebaute Modell als model/gltf-binary.
+    monkeypatch.setenv("TIMBERTALK_DESIGNS_DIR", str(tmp_path / "designs"))
+    design_id = new_design(client)["id"]
+    assert put(client, design_id, DEMO_ONE).json()["complete"]
+    endpoint = f"/api/cad/designs/{design_id}"
+    assert client.post(f"{endpoint}/build").status_code == 200
+
+    response = client.get(f"{endpoint}/files/glb")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "model/gltf-binary"
+    assert response.content.startswith(b"glTF")
 
 
 def test_corrupt_result_is_not_built(client, monkeypatch, tmp_path):

@@ -15,6 +15,13 @@ Das gebaute Carport-Modell lässt sich als GLB im Browser und am Handy in 3D ans
 - [ ] Am Handy (Breite 375 px) ist die Seite ohne waagerechtes Scrollen bedienbar; alle vier Downloads sind erreichbar.
 - [ ] Ohne gebautes Modell zeigt die Seite einen Hinweis statt eines leeren Viewers.
 
+## Stand CAD-Teil (AP-2.8, `feature/b03-cad-glb`)
+- Machbarkeit geprüft (FreeCAD 1.1.4, `freecadcmd`): erst jedes Bauteil mit `Shape.tessellate` triangulieren, dann `Import.export`. Ergebnis: ein Knoten mit Mesh je Bauteil, Meter, Y nach oben, ohne Materialien. Ohne Triangulation entsteht still ein GLB ohne Geometrie.
+- `cad/export_glb.py` (Ahmad) trianguliert die Bauteile der Stückliste, exportiert sie und prüft, dass das GLB genau so viele Mesh-Knoten enthält.
+- `cad/run_job.py` ruft für `glb` `export_glb.export_glb(doc, out_dir)` auf; jede Ausnahme wird `export_failed`. Bei `bom_mismatch` wird wie bei CSV/PDF kein GLB geschrieben.
+- Tests mit FreeCAD (`cad/test_run_job_freecad.py`): Mesh-Knoten im GLB = Summe `anzahl` (1 und 2 Stellplätze), Breite in X × 1000 = `dachbreite_mm`.
+- Der API-Bau (`BUILD_OUTPUTS`) fordert `glb` mit an; `GET /api/cad/designs/{id}/files/glb` liefert `model/gltf-binary` (`features/designs/test_build.py`).
+
 ## Nicht dabei
 - KI
 - Bearbeiten des Modells im Browser
