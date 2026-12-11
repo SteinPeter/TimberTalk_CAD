@@ -1,0 +1,241 @@
+"""Tests für scripts/scan_grenzen.py (AP-2.16) ohne FreeCAD: Raster, Bewertung, Abgleich mit der YAML."""
+
+import importlib.util
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "scan_grenzen.py"
+_spec = importlib.util.spec_from_file_location("scan_grenzen", SCRIPT)
+scan = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(scan)
+
+BASES = scan.load_bases()
+PARAMS_ONE = BASES["1SP_5grad"]["params"]
+
+
+def bbox(x0, x1, y0=0.0, y1=100.0, z0=0.0, z1=100.0):
+    return [x0, x1, y0, y1, z0, z1]
+
+
+def make_record(changes=None, ok=True, errors=(), checks=(), kennwerte=None, inspect=None, dauer_s=5.0,
+                basis="1SP_5grad"):
+    changes = changes or {}
+    spec = scan.make_spec(basis, changes, "raster")
+    return {
+        **spec,
+        "params": {**BASES[basis]["params"], **changes},
+        "result": {"ok": ok, "errors": [{"code": code, "meldung": code} for code in errors],
+                   "checks": list(checks), "kennwerte": kennwerte or {"unterkante_kopfband_mm": 1950}, "bom": []},
+        "dauer_s": dauer_s,
+        "fcstd": None,
+        "inspect": inspect,
+    }
+
+
+def model(pairs=(), extra_parts=None):
+    """Kleine Messung: zwei Sparren auf zwei Trägern, Dachplatte darüber."""
+    parts = {
+        "Sparren01": {"group": "SparrenGruppe", "bbox": bbox(0, 80)},
+        "Sparren02": {"group": "SparrenGruppe", "bbox": bbox(600, 680)},
+        "TraegerVorne": {"group": "TraegerGruppe", "bbox": bbox(0, 1000, 10, 90)},
+        "TraegerHinten": {"group": "TraegerGruppe", "bbox": bbox(0, 1000, 10, 90)},
+        "Dachplatte": {"group": "DachGruppe", "bbox": bbox(-100, 1100, -50, 150, 0, 3000)},
+    }
+    parts.update(extra_parts or {})
+    return {"parts": parts, "pairs": list(pairs), "error": None}
+
+
+# --- Raster -----------------------------------------------------------------------------
+
+
+def test_grid_runs_each_value_once_per_base_and_baseline_once():
+    specs = scan.grid_specs(BASES)
+    keys = [spec["key"] for spec in specs]
+    assert len(keys) == len(set(keys))
+    assert keys.count("1SP_5grad|") == 1
+    # Basiswerte (3200, 5°) laufen nicht ein zweites Mal als Rasterpunkt.
+    assert "1SP_5grad|dachwinkel=5" not in keys
+    assert "2SP_25grad|dachwinkel=25" not in keys
+    assert all(len(spec["changes"]) <= 1 for spec in specs)
+
+
+def test_total_runs_stay_within_budget():
+    grid = scan.unique(scan.grid_specs(BASES))
+    zero = scan.unique(scan.zero_specs(BASES), [spec["key"] for spec in grid])
+    assert 300 <= len(grid) <= 380
+    assert len(grid) + len(zero) + 100 <= 500  # 100 Läufe Reserve für --refine
+
+
+def test_zero_specs_share_keys_with_grid():
+    grid_keys = {spec["key"] for spec in scan.grid_specs(BASES)}
+    zero = scan.zero_specs(BASES)
+    assert "1SP_5grad|dachwinkel=0" in grid_keys
+    assert any(spec["key"] == "1SP_5grad|dachwinkel=0" for spec in zero)
+    assert any(spec["key"] == "2SP_25grad|dach_ueberstand=1000,dachwinkel=0,sparren_hoehe=500" for spec in zero)
+
+
+def test_run_key_and_value_format():
+    assert scan.run_key("1SP_5grad", {"dachwinkel": Decimal("60")}) == "1SP_5grad|dachwinkel=60"
+    assert scan.fmt(Decimal("89.90")) == "89.9"
+    assert scan.parse_value("dachwinkel", "0.5") == Decimal("0.5")
+    assert scan.parse_value("pfosten", "140") == 140
+
+
+@pytest.mark.parametrize(("alias", "low", "high", "expected"), [
+    ("lichte_hoehe", 300, 549, 424),
+    ("lichte_hoehe", 549, 550, None),
+    ("dachwinkel", Decimal("80"), Decimal("89.9"), Decimal("85")),
+    ("dachwinkel", Decimal("0"), Decimal("0.5"), None),
+])
+def test_midpoint(alias, low, high, expected):
+    assert scan.midpoint(alias, low, high) == expected
+
+
+# --- Bewertung -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("brace", "post"), [
+    ("KopfbandVorneLinks", "PfostenVorneLinks"),
+    ("KopfbandHintenRechts", "PfostenHintenRechts"),
+    ("KopfbandVorneMitteLinks", "PfostenVorneMitte"),
+    ("KopfbandHintenMitteRechts", "PfostenHintenMitte"),
+])
+def test_own_post(brace, post):
+    assert scan.own_post(brace) == post
+
+
+def test_clean_model_is_valid():
+    verdict = scan.classify(make_record(inspect=model()))
+    assert verdict == {"fehler": [], "geometrie": [], "hinweise": [], "gueltig": True, "gesamthoehe_mm": 3000}
+
+
+def test_failed_build_is_not_valid():
+    verdict = scan.classify(make_record(ok=False, errors=["params_invalid"]))
+    assert verdict["fehler"] == ["params_invalid"]
+    assert not verdict["gueltig"]
+
+
+def test_brace_in_ground():
+    verdict = scan.classify(make_record(kennwerte={"unterkante_kopfband_mm": 0}, inspect=model()))
+    assert verdict["geometrie"] == ["kopfband_im_boden"]
+    assert not verdict["gueltig"]
+
+
+def test_brace_collision_and_foreign_post_but_not_own_post():
+    own = {"kind": "kopfband_pfosten", "a": "KopfbandVorneLinks", "b": "PfostenVorneLinks", "common_mm3": 5000.0}
+    assert scan.classify(make_record(inspect=model([own])))["geometrie"] == []
+
+    foreign = {**own, "b": "PfostenVorneRechts"}
+    braces = {"kind": "kopfband_kopfband", "a": "KopfbandVorneLinks", "b": "KopfbandVorneRechts", "common_mm3": 10.0}
+    noise = {**braces, "b": "KopfbandVorneMitteLinks", "common_mm3": 0.5}
+    verdict = scan.classify(make_record(inspect=model([foreign, braces, noise])))
+    assert verdict["geometrie"] == ["kopfband_durch_pfosten", "kopfband_kollision"]
+
+
+def test_rafter_overlap():
+    pair = {"kind": "sparren_sparren", "a": "Sparren01", "b": "Sparren02", "common_mm3": 200.0}
+    assert scan.classify(make_record(inspect=model([pair])))["geometrie"] == ["sparren_ueberlappen"]
+
+
+def test_rafter_floating_only_counts_above_the_beam():
+    floating = {"kind": "sparren_traeger", "a": "Sparren01", "b": "TraegerVorne", "common_mm3": 0.0, "dist_mm": 30.0}
+    assert scan.classify(make_record(inspect=model([floating])))["geometrie"] == ["sparren_schwebt"]
+
+    # Randsparren im Überstand, neben dem Träger: Abstand > 0 ist dort kein Befund.
+    edge = {**floating, "a": "SparrenRand"}
+    parts = {"SparrenRand": {"group": "SparrenGruppe", "bbox": bbox(-250, -170)}}
+    inspect = model([edge], extra_parts=parts)
+    assert "sparren_schwebt" not in scan.classify(make_record(inspect=inspect))["geometrie"]
+
+
+def test_rafter_sunk_into_beam_uses_share_of_beam():
+    # Träger 140 × 220, Sparren 80 breit → Trägerstück 2 464 000 mm³; Hälfte = 1 232 000 mm³.
+    small = {"kind": "sparren_traeger", "a": "Sparren01", "b": "TraegerVorne", "common_mm3": 17000.0, "dist_mm": 0.0}
+    assert scan.classify(make_record(inspect=model([small])))["geometrie"] == []
+    large = {**small, "common_mm3": 1300000.0}
+    assert scan.classify(make_record(inspect=model([large])))["geometrie"] == ["sparren_im_traeger"]
+
+
+def test_beam_outside_roof_and_rafter_gap_too_large():
+    parts = {"TraegerVorne": {"group": "TraegerGruppe", "bbox": bbox(0, 1000, -80, 90)},
+             "Sparren02": {"group": "SparrenGruppe", "bbox": bbox(700, 780)}}
+    verdict = scan.classify(make_record(inspect=model(extra_parts=parts)))
+    assert verdict["geometrie"] == ["sparren_abstand_zu_gross", "traeger_ausserhalb_dach"]
+
+
+def test_hints_are_valid_but_reported():
+    tall = model(extra_parts={"Dachplatte": {"group": "DachGruppe", "bbox": bbox(-100, 1100, -50, 150, 0, 5200)}})
+    check = {"id": "kopfband_unter_lichter_hoehe", "ok": False, "meldung": "…"}
+    verdict = scan.classify(make_record(inspect=tall, checks=[check], dauer_s=61.0))
+    assert verdict["hinweise"] == ["gesamthoehe_ueber_5m", "kopfband_unter_lichter_hoehe", "laufzeit_lang"]
+    assert verdict["gueltig"]
+
+
+def test_over_production_time_limit_is_an_error():
+    verdict = scan.classify(make_record(inspect=model(), dauer_s=125.0))
+    assert verdict["fehler"] == ["zeitlimit_120s"]
+    assert not verdict["gueltig"]
+
+
+def test_failed_inspection_is_an_error():
+    verdict = scan.classify(make_record(inspect={"parts": {}, "pairs": [], "error": "RuntimeError: x"}))
+    assert verdict["fehler"] == ["vermessung_fehlgeschlagen"]
+
+
+# --- Auswertung --------------------------------------------------------------------------
+
+
+def points_for(values_valid):
+    records = [make_record(inspect=model())]  # Basis lichte_hoehe = 2500, gültig
+    for value, valid in values_valid:
+        kennwerte = {"unterkante_kopfband_mm": 1 if valid else 0}
+        records.append(make_record({"lichte_hoehe": value}, kennwerte=kennwerte, inspect=model()))
+    return scan.alias_points(records, "1SP_5grad", "lichte_hoehe", BASES)
+
+
+def test_alias_points_include_baseline_and_sort():
+    points = points_for([(549, False), (3000, True)])
+    assert [value for value, _ in points] == [549, 2500, 3000]
+
+
+def test_limits_and_segments():
+    points = points_for([(300, False), (550, False), (551, True), (5000, True)])
+    assert scan.limits(points) == ("550: kopfband_im_boden", "– (nicht erreicht)")
+    valid = scan.runs_of(points, lambda record: scan.classify(record)["gueltig"])
+    assert scan.segments(valid) == "551–5000"
+
+
+def test_compare_bounds():
+    points = points_for([(300, False), (551, True)])
+    assert scan.compare_bounds({"minimum": 1, "maximum": None}, points) == "YAML zu weit (300)"
+    assert scan.compare_bounds({"minimum": 551, "maximum": None}, points) == "passt"
+    assert scan.compare_bounds({"minimum": 551, "maximum": 1000}, points) == "YAML zu eng (2500)"
+
+
+def test_refine_bisects_only_where_validity_changes():
+    records = [make_record(inspect=model())]
+    for value, bottom in ((300, 0), (1800, 1)):
+        records.append(make_record({"lichte_hoehe": value}, kennwerte={"unterkante_kopfband_mm": bottom},
+                                   inspect=model()))
+    keys = [spec["key"] for spec in scan.refine_specs(records, BASES)]
+    assert keys == ["1SP_5grad|lichte_hoehe=1050"]
+
+
+def test_yaml_nodes_cover_all_aliases():
+    nodes = scan.yaml_nodes()
+    assert set(scan.GRID) == set(nodes)
+    assert set(scan.GRID) == set(scan.DEPENDS_ON)
+    assert [node["id"] for node in nodes["pfosten"]] == ["post_section_width", "post_section_depth"]
+
+
+def test_report_renders_without_freecad(tmp_path):
+    records = [make_record(inspect=model()), make_record({"lichte_hoehe": 300}, kennwerte={"unterkante_kopfband_mm": -250},
+                                                         inspect=model()),
+               make_record({"dachwinkel": Decimal(0)}, ok=False, errors=["build_failed"])]
+    report = scan.build_report(records, BASES, scan.yaml_nodes())
+    assert "| lichte_hoehe | 1SP_5grad |" in report
+    assert "300: kopfband_im_boden" in report
+    scan.write_csv(records, tmp_path / "scan.csv")
+    assert (tmp_path / "scan.csv").read_text(encoding="utf-8").count("\n") == 4
