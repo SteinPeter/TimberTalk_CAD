@@ -298,7 +298,9 @@ def geometry_findings(inspect, params):
     for pair in inspect["pairs"]:
         kind, a, b = pair["kind"], pair["a"], pair["b"]
         volume = pair["common_mm3"]
-        if kind == "kopfband_kopfband" and volume > VOLUME_TOL_MM3:
+        # Die beiden Kopfbänder am Mittelpfosten kreuzen sich im Modell immer auf der Pfostenachse
+        # (Schnitt im Pfosten, 1 Würfel Kopfbandbreite × Stärke²): Bauweise, keine Kollision.
+        if kind == "kopfband_kopfband" and own_post(a) != own_post(b) and volume > VOLUME_TOL_MM3:
             found.add("kopfband_kollision")
         elif kind == "kopfband_pfosten" and b != own_post(a) and volume > VOLUME_TOL_MM3:
             found.add("kopfband_durch_pfosten")
@@ -681,6 +683,10 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, help="Messordner (Standard: data/scan/<Zeit>); vorhandene Läufe werden übernommen")
     parser.add_argument("--docs", action="store_true", help="grenzen.md und scan.csv nach docs/messungen/ schreiben")
     args = parser.parse_args(argv)
+    # Windows-Konsole in GBK o. Ä.: Umlaute nicht abbrechen lassen (wie run_job.main).
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
 
     scan_dir = (args.out or SCAN_ROOT / datetime.now().strftime("%Y%m%d-%H%M%S")).resolve()
     scan_dir.mkdir(parents=True, exist_ok=True)

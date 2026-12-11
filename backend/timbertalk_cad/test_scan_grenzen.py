@@ -134,6 +134,13 @@ def test_brace_collision_and_foreign_post_but_not_own_post():
     assert verdict["geometrie"] == ["kopfband_durch_pfosten", "kopfband_kollision"]
 
 
+def test_braces_at_the_same_middle_post_do_not_collide():
+    # Gemessen an der Basis 2SP_25grad: Schnitt genau 100 × 100 × 100 mm³ auf der Pfostenachse.
+    middle = {"kind": "kopfband_kopfband", "a": "KopfbandVorneMitteLinks", "b": "KopfbandVorneMitteRechts",
+              "common_mm3": 1000000.0}
+    assert scan.classify(make_record(inspect=model([middle]), basis="2SP_25grad"))["geometrie"] == []
+
+
 def test_rafter_overlap():
     pair = {"kind": "sparren_sparren", "a": "Sparren01", "b": "Sparren02", "common_mm3": 200.0}
     assert scan.classify(make_record(inspect=model([pair])))["geometrie"] == ["sparren_ueberlappen"]
