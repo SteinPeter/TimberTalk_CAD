@@ -31,8 +31,9 @@ Noch **nicht abgenommen**. Fertig: `cad/run_job.py` (job.json lesen und prüfen,
 ### Stand der Integration
 
 CSV und PDF entstehen im FreeCAD-Prozess aus der ausgelesenen Stückliste.
-Der API-Bau fordert FCStd, CSV und PDF an. GLB ist Teil von B03. Eine direkte
-GLB-Anforderung an den Runner liefert in B02 `export_failed`.
+In B02 forderte der API-Bau FCStd, CSV und PDF an. Seit B03 fordert er auch GLB an;
+der Runner ruft dafür `cad/export_glb.py` auf und meldet `export_failed`, wenn der
+Export scheitert.
 
 Die Korrektur der Kopfbänder ist seit Commit `7361c40` enthalten.
 Beide Beispiel-Carports sind über `POST /build`, die Stückliste und die

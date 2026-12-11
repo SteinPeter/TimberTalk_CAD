@@ -207,15 +207,16 @@ Ersetzt **alle** Antworten des Nutzers (nicht gesendete werden gelöscht). `null
 Ungültige Werte werden gespeichert und als Fehler gemeldet. Antworten auf unbekannte oder nicht gefragte Knoten werden **nicht** gespeichert; ihr Fehler (`unknown_node`, `not_asked`) steht nur in dieser Antwort, nicht in einem späteren GET. `complete` ist `true`, wenn `errors` leer ist. Warnungen blockieren nicht.
 
 ### POST /designs/{id}/build
-Baut synchron (Zeitlimit siehe offener Punkt 5). Voraussetzung: `complete` und keine Warnung `cad_not_supported`. B02 fordert FCStd, CSV und PDF an. GLB folgt in B03.
+Baut synchron (Zeitlimit siehe offener Punkt 5). Voraussetzung: `complete` und keine Warnung `cad_not_supported`. Seit B03 fordert der Bau FCStd, CSV, PDF und GLB an (`carport.glb`, Download unter `files/glb`).
 ```json
 → (kein Inhalt)
 200
-{ "ok": true, "files": ["fcstd", "csv", "pdf"],
+{ "ok": true, "files": ["fcstd", "csv", "pdf", "glb"],
   "kennwerte": { "dachbreite_mm": 3980, "hoehe_hinterer_pfosten_mm": 2950, "anzahl_sparren": 7, "…": "…" },
   "checks": [ { "id": "kopfband_unter_lichter_hoehe", "ok": false, "meldung": "Die Kopfbänder reichen …" } ] }
 ```
 Fehler: `409` bei unvollständigen Antworten oder `cad_not_supported` (`errors` wie bei PUT), `422` wenn FreeCAD `ok: false` meldet (`errors` aus `result.json`, `node: null`), `504` bei `freecad_timeout`.
+Auch ein gescheiterter GLB-Export (`export_failed`) macht den ganzen Bau ungültig: Dann liefern `…/bom` und alle `files/{art}` `404` `not_built`, selbst wenn FCStd, CSV und PDF geschrieben wurden.
 
 ### GET /designs/{id}/bom
 ```json
@@ -259,7 +260,7 @@ Unbekannte `art`: `404` `unknown_file_type`; noch nicht gebaut: `404` `not_built
 
 1. **`lichte_breite` und `dachwinkel` sind im Makro Formeln** (`=B2 == 2 ? B4 : B3`). Das Bauskript sollte sie direkt als Wert setzen; die Bedienhilfen `breite_eins/zwei`, `winkel_eins/zwei` entfallen im Bauskript.
 2. **Das Makro prüft `B3`/`B4` statt `lichte_breite`** (`ausfuehren()`, Zeile 183). Wird nur `lichte_breite` gesetzt, rechnen Prüfung und Sparrenanzahl mit dem alten Wert. Im Bauskript `lichte_breite` lesen.
-3. **Ohne Oberfläche nicht lauffähig**: `Gui.activeDocument()`, `ViewObject`, `QFileDialog` und `QMessageBox` gibt es in `freecadcmd` nicht. Der PDF-Export über `QPrinter`/`QTextDocument` braucht eine Qt-Anwendung – früh mit `freecadcmd` testen (Risiko für B02). Ebenso den GLB-Export ohne Oberfläche (B03).
+3. **Ohne Oberfläche nicht lauffähig**: `Gui.activeDocument()`, `ViewObject`, `QFileDialog` und `QMessageBox` gibt es in `freecadcmd` nicht. Der PDF-Export über `QPrinter`/`QTextDocument` braucht eine Qt-Anwendung – früh mit `freecadcmd` testen (Risiko für B02). Ebenso den GLB-Export ohne Oberfläche (B03): geprüft mit FreeCAD 1.1.4 – `Import.export` schreibt ein GLB in Metern mit Y nach oben, aber nur, wenn jedes Bauteil vorher trianguliert wurde (`Shape.tessellate`); sonst entsteht still ein GLB ohne Geometrie.
 4. **Speichern/Überschreiben**: Das Makro speichert die geöffnete Datei mit `doc.save()`. Im Bauskript immer `saveAs` nach `out_dir`, nie in die Vorlage.
 5. Bauteilnamen in der Stückliste mit Umlauten (`Querträger`), Dateinamen ohne Variantenzusatz (`stueckliste.csv`), da jeder Entwurf einen eigenen Ordner hat.
 6. Die Gesamthöhe wird nicht ausgegeben. Für die Grenze `outer_max_height` wäre ein Kennwert `gesamthoehe_mm` (höchster Punkt der Dachplatte) nötig – Vorschlag, siehe offene Punkte.

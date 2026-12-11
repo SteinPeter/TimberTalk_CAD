@@ -11,6 +11,7 @@ Ohne FreeCAD werden diese Tests übersprungen (conftest.py, Marker `freecad`).
 
 import json
 import os
+import struct
 import subprocess
 from collections import Counter
 from decimal import ROUND_HALF_UP, Decimal
@@ -68,8 +69,11 @@ def freecad(tmp_path, script, env):
     return output
 
 
-def run_freecad(tmp_path, name, out_dir=None, **changes):
+def run_freecad(tmp_path, name, out_dir=None, with_glb=True, **changes):
     """Beispiel-Auftrag nach out_dir (Standard: tmp_path) kopieren, freecadcmd starten, result.json lesen.
+
+    with_glb=False nimmt "glb" aus outputs. Die B02-Tests laufen ohne GLB, damit ein Fehler
+    im GLB-Export (B03) nicht als B02-Fehler erscheint: B02 und GLB schlagen getrennt fehl.
 
     Die cfg-Dateien bleiben in tmp_path: Liegen sie in einem Pfad mit Nicht-ASCII-Zeichen,
     startet freecadcmd gar nicht (Exit 101).
@@ -77,7 +81,8 @@ def run_freecad(tmp_path, name, out_dir=None, **changes):
     out_dir = out_dir or tmp_path
     job = json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
     job["out_dir"] = str(out_dir)
-    job["outputs"].remove("glb")  # GLB gehört zu B03.
+    if not with_glb:
+        job["outputs"].remove("glb")
     job["params"].update(changes)
     job_path = out_dir / "job.json"
     job_path.write_text(json.dumps(job, ensure_ascii=False), encoding="utf-8")
@@ -119,7 +124,7 @@ def count(parts, group):
 
 @pytest.mark.freecad
 def test_one_space_5_degrees(tmp_path):
-    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json")
+    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", with_glb=False)
     assert result["ok"] is True, result["errors"]
     assert result["files"]["fcstd"] == "carport.FCStd"
 
@@ -137,7 +142,7 @@ def test_one_space_5_degrees(tmp_path):
 def test_one_space_volumes_match_example(tmp_path):
     # Volumen je Zeile wie in result_ok_1_stellplatz.json: Summe aus Shape.Volume, 6 Stellen.
     example = json.loads((EXAMPLES / "result_ok_1_stellplatz.json").read_text(encoding="utf-8"))
-    run_freecad(tmp_path, "job_1_stellplatz_5grad.json")
+    run_freecad(tmp_path, "job_1_stellplatz_5grad.json", with_glb=False)
 
     parts = measure(tmp_path)
 
@@ -158,7 +163,7 @@ def test_one_space_result_matches_example(tmp_path):
     # read_bom.py: bom, Kennwerte und Prüfungen in result.json wie im Beispiel.
     example = json.loads((EXAMPLES / "result_ok_1_stellplatz.json").read_text(encoding="utf-8"))
 
-    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json")
+    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", with_glb=False)
 
     assert result["errors"] == []
     assert result["bom"] == example["bom"]
@@ -173,7 +178,7 @@ def test_one_space_result_matches_example(tmp_path):
 def test_one_space_brace_bottom_matches_example(tmp_path):
     example = json.loads((EXAMPLES / "result_ok_1_stellplatz.json").read_text(encoding="utf-8"))
 
-    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json")
+    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", with_glb=False)
 
     assert result["kennwerte"]["unterkante_kopfband_mm"] == example["kennwerte"]["unterkante_kopfband_mm"]
 
@@ -181,7 +186,7 @@ def test_one_space_brace_bottom_matches_example(tmp_path):
 @pytest.mark.freecad
 def test_two_spaces_bom(tmp_path):
     # Abnahme B02 über die Stückliste selbst: 6 Pfosten, 8 Kopfbänder, 12 Sparren, hinten 4897 mm.
-    result = run_freecad(tmp_path, "job_2_stellplaetze_25grad.json")
+    result = run_freecad(tmp_path, "job_2_stellplaetze_25grad.json", with_glb=False)
     assert result["errors"] == []
 
     total = Counter()
@@ -195,7 +200,7 @@ def test_two_spaces_bom(tmp_path):
 
 @pytest.mark.freecad
 def test_wider_carport_bom(tmp_path):
-    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", lichte_breite=4200)
+    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", lichte_breite=4200, with_glb=False)
 
     beams = [(r["laenge_mm"], r["anzahl"]) for r in result["bom"] if r["bauteil"] == "Querträger"]
     rafters = sum(r["anzahl"] for r in result["bom"] if r["bauteil"] == "Sparren")
@@ -205,7 +210,7 @@ def test_wider_carport_bom(tmp_path):
 
 @pytest.mark.freecad
 def test_two_spaces_25_degrees(tmp_path):
-    result = run_freecad(tmp_path, "job_2_stellplaetze_25grad.json")
+    result = run_freecad(tmp_path, "job_2_stellplaetze_25grad.json", with_glb=False)
     assert result["ok"] is True, result["errors"]
 
     parts = measure(tmp_path)
@@ -219,7 +224,7 @@ def test_two_spaces_25_degrees(tmp_path):
 def test_wider_carport_is_rebuilt(tmp_path):
     # Abnahme B02: lichte_breite 3200 → 4200 ändert Querträgerlänge UND Sparrenanzahl.
     # Das geht nur, weil jedes Mal neu gebaut wird (nicht nur Parameter + recompute).
-    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", lichte_breite=4200)
+    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", lichte_breite=4200, with_glb=False)
     assert result["ok"] is True, result["errors"]
 
     parts = measure(tmp_path)
@@ -232,7 +237,7 @@ def test_wider_carport_is_rebuilt(tmp_path):
 def test_invalid_width_builds_nothing(tmp_path):
     example = json.loads((EXAMPLES / "result_fehler.json").read_text(encoding="utf-8"))
 
-    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", lichte_breite=260)
+    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", lichte_breite=260, with_glb=False)
 
     assert result["ok"] is False
     assert result["errors"] == example["errors"]
@@ -246,7 +251,94 @@ def test_non_ascii_out_dir(tmp_path):
     folder = tmp_path / "Entwürfe_测试"
     folder.mkdir()
 
-    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", out_dir=folder)
+    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json", out_dir=folder, with_glb=False)
 
     assert result["ok"] is True, result["errors"]
     assert (folder / "carport.FCStd").is_file()
+
+
+# --- GLB (B03) -------------------------------------------------------------------
+
+def read_glb(path):
+    """JSON-Teil eines GLB lesen (nur Standardbibliothek, wie scripts/make_demo_glb.py)."""
+    data = path.read_bytes()
+    magic, version, length = struct.unpack_from("<4sII", data, 0)
+    assert (magic, version, length) == (b"glTF", 2, len(data))
+    chunk_length, chunk_type = struct.unpack_from("<I4s", data, 12)
+    assert chunk_type == b"JSON"
+    return json.loads(data[20:20 + chunk_length])
+
+
+def node_matrix(node):
+    """Lokale 4×4-Matrix eines Knotens, spaltenweise wie in glTF."""
+    if "matrix" in node:
+        return node["matrix"]
+    x, y, z, w = node.get("rotation", [0, 0, 0, 1])
+    sx, sy, sz = node.get("scale", [1, 1, 1])
+    tx, ty, tz = node.get("translation", [0, 0, 0])
+    return [
+        (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
+        2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
+        2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
+        tx, ty, tz, 1,
+    ]
+
+
+def multiply(a, b):
+    return [sum(a[k * 4 + row] * b[col * 4 + k] for k in range(4)) for col in range(4) for row in range(4)]
+
+
+def mesh_nodes(gltf):
+    """(Knoten mit Mesh, Weltmatrix) für alle Knoten der Szene."""
+    found = []
+
+    def walk(index, parent):
+        node = gltf["nodes"][index]
+        world = multiply(parent, node_matrix(node))
+        if "mesh" in node:
+            found.append((node, world))
+        for child in node.get("children", []):
+            walk(child, world)
+
+    identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    for root in gltf["scenes"][gltf.get("scene", 0)]["nodes"]:
+        walk(root, identity)
+    return found
+
+
+def width_x_m(gltf):
+    """Ausdehnung des Modells in X (Meter) aus den Eckpunkten der POSITION-Bereiche."""
+    values = []
+    for node, world in mesh_nodes(gltf):
+        for primitive in gltf["meshes"][node["mesh"]]["primitives"]:
+            accessor = gltf["accessors"][primitive["attributes"]["POSITION"]]
+            low, high = accessor["min"], accessor["max"]
+            for x in (low[0], high[0]):
+                for y in (low[1], high[1]):
+                    for z in (low[2], high[2]):
+                        values.append(world[0] * x + world[4] * y + world[8] * z + world[12])
+    return max(values) - min(values)
+
+
+@pytest.mark.freecad
+@pytest.mark.parametrize("name", ["job_1_stellplatz_5grad.json", "job_2_stellplaetze_25grad.json"])
+def test_glb_has_one_mesh_per_bom_part(tmp_path, name):
+    # Abnahme B03: Anzahl Objekte im GLB = Summe `anzahl` der Stückliste.
+    result = run_freecad(tmp_path, name)
+    assert result["ok"] is True, result["errors"]
+    assert result["files"]["glb"] == "carport.glb"
+
+    gltf = read_glb(tmp_path / result["files"]["glb"])
+
+    assert len(mesh_nodes(gltf)) == sum(row["anzahl"] for row in result["bom"])
+
+
+@pytest.mark.freecad
+def test_glb_is_in_metres(tmp_path):
+    # Abnahme B03: Breite in X (Meter) × 1000 = dachbreite_mm.
+    result = run_freecad(tmp_path, "job_1_stellplatz_5grad.json")
+    assert result["ok"] is True, result["errors"]
+
+    gltf = read_glb(tmp_path / result["files"]["glb"])
+
+    assert round(width_x_m(gltf) * 1000) == result["kennwerte"]["dachbreite_mm"]
