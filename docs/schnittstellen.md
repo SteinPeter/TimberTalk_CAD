@@ -216,6 +216,7 @@ Baut synchron (Zeitlimit siehe offener Punkt 5). Voraussetzung: `complete` und k
   "checks": [ { "id": "kopfband_unter_lichter_hoehe", "ok": false, "meldung": "Die Kopfbänder reichen …" } ] }
 ```
 Fehler: `409` bei unvollständigen Antworten oder `cad_not_supported` (`errors` wie bei PUT), `422` wenn FreeCAD `ok: false` meldet (`errors` aus `result.json`, `node: null`), `504` bei `freecad_timeout`.
+Auch ein gescheiterter GLB-Export (`export_failed`) macht den ganzen Bau ungültig: Dann liefern `…/bom` und alle `files/{art}` `404` `not_built`, selbst wenn FCStd, CSV und PDF geschrieben wurden.
 
 ### GET /designs/{id}/bom
 ```json
