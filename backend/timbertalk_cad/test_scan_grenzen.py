@@ -246,3 +246,74 @@ def test_report_renders_without_freecad(tmp_path):
     assert "300: kopfband_im_boden" in report
     scan.write_csv(records, tmp_path / "scan.csv")
     assert (tmp_path / "scan.csv").read_text(encoding="utf-8").count("\n") == 4
+
+
+# --- Beziehungen, Beobachtungen, Hinweise --------------------------------------------------
+
+
+def relation(relation_id):
+    return next(item for item in scan.RELATIONS if item["id"] == relation_id)
+
+
+@pytest.mark.parametrize(("basis", "changes", "clash"), [
+    # 1 SP: Achsabstand lichte_breite + pfosten; Berühren (2 · 550 = 960 + 140) ist noch keine Kollision.
+    ("1SP_5grad", {"lichte_breite": 960}, False),
+    ("1SP_5grad", {"lichte_breite": 952}, True),
+    # 2 SP: halber Achsabstand (6200 + 140) / 2 = 3170.
+    ("2SP_25grad", {"kopfband_ausladung": 1585}, False),
+    ("2SP_25grad", {"kopfband_ausladung": 1593}, True),
+])
+def test_brace_clash_formula_matches_measured_brackets(basis, changes, clash):
+    params = {**BASES[basis]["params"], **changes}
+    assert relation("R2")["vorhersage"](params) is clash
+
+
+def test_rafter_spacing_formula():
+    # Basis 1 SP: Dachbreite 3980, 7 Sparren → (3980 − 80) / 6 = 650.
+    assert scan.rafter_spacing(PARAMS_ONE) == 650
+    assert relation("R3")["vorhersage"]({**PARAMS_ONE, "sparren_breite": 571}) is True
+    assert relation("R3")["vorhersage"]({**PARAMS_ONE, "sparren_breite": 568}) is False
+
+
+def test_consistency_reports_mismatching_runs():
+    in_ground = make_record({"lichte_hoehe": 550}, kennwerte={"unterkante_kopfband_mm": 0}, inspect=model())
+    wrong = make_record({"lichte_hoehe": 551}, kennwerte={"unterkante_kopfband_mm": 0}, inspect=model())
+    unbuilt = make_record({"lichte_hoehe": 1}, ok=False, errors=["build_failed"])
+    assert scan.consistency([in_ground, wrong, unbuilt], relation("R1")) == (1, 2, ["1SP_5grad|lichte_hoehe=551"])
+
+
+def test_post_rule_uses_the_message_of_the_build_script():
+    record = make_record({"lichte_tiefe": 280}, ok=False, errors=["params_invalid"])
+    record["result"]["errors"][0]["meldung"] = "Die lichte Tiefe von 280 mm ist für 140 mm breite Pfosten zu klein."
+    assert scan.consistency([record], relation("R4")) == (1, 1, [])
+
+
+def test_only_technical_lists_aliases_without_any_invalid_run():
+    records = [make_record(inspect=model()),
+               make_record({"dach_dicke": 1}, inspect=model()),
+               make_record({"pfosten": 0}, ok=False, errors=["params_invalid"])]
+    technical = scan.only_technical(records)
+    assert "dach_dicke" in technical
+    assert "pfosten" not in technical
+
+
+def test_brace_hint_is_left_out_of_the_table_column():
+    check = {"id": "kopfband_unter_lichter_hoehe", "ok": False, "meldung": "…"}
+    points = [(2500, make_record(inspect=model(), checks=[check]))]
+    assert scan.hint_text(points) == "–"
+    assert "1 von 1 gültigen" in scan.brace_hint_note([points[0][1]])
+
+
+def test_parking_spaces_too_wide_is_covered_by_supported_values():
+    nodes = scan.yaml_nodes()["stellplaetze"]
+    points = [(1, make_record({"stellplaetze": 1}, inspect=model())),
+              (3, make_record({"stellplaetze": 3}, ok=False, errors=["params_invalid"]))]
+    verdict = scan.bounds_verdict(nodes, nodes[0]["bounds"], points)
+    assert verdict == "YAML zu weit (3) – durch cad_supported_values [1, 2] schon abgedeckt"
+
+
+def test_edge_rafters_beside_the_beam():
+    pair = {"kind": "sparren_traeger", "a": "SparrenRand", "b": "TraegerVorne", "common_mm3": 0.0, "dist_mm": 170.0}
+    parts = {"SparrenRand": {"group": "SparrenGruppe", "bbox": bbox(-250, -170)}}
+    edge, rafters, gap = scan._edge_rafters(make_record(inspect=model([pair], extra_parts=parts)))
+    assert (edge, len(rafters), gap) == (["SparrenRand"], 3, 170)

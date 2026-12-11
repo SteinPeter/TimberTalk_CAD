@@ -35,11 +35,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 from pathlib import Path
 
 import yaml
 
 from timbertalk_cad.cad import adapter
+from timbertalk_cad.cad.build_carport import rafter_count
 from timbertalk_cad.settings import find_freecadcmd
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -478,7 +480,8 @@ def fmt_bound(value):
 
 def hint_text(points):
     texts = []
-    for hint in ("gesamthoehe_ueber_5m", "kopfband_unter_lichter_hoehe", "laufzeit_lang"):
+    # kopfband_unter_lichter_hoehe trifft fast überall zu (offener Punkt 2): nur im Kopf des Berichts.
+    for hint in ("gesamthoehe_ueber_5m", "laufzeit_lang"):
         groups = runs_of(points, lambda record, hint=hint: classify(record)["gueltig"]
                          and hint in classify(record)["hinweise"])
         if groups:
@@ -501,10 +504,322 @@ def main_table(records, bases, nodes):
             low, high = limits(points)
             alias_nodes = nodes.get(alias, [])
             bounds = alias_nodes[0].get("bounds", {}) if alias_nodes else {}
-            lines.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | |".format(
+            lines.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
                 alias, basis, tested, built, valid, low, high, DEPENDS_ON[alias], _bounds_text(alias_nodes),
-                compare_bounds(bounds, points), hint_text(points)))
+                bounds_verdict(alias_nodes, bounds, points), hint_text(points), PROPOSAL[alias]))
     return "\n".join(lines)
+
+
+def bounds_verdict(alias_nodes, bounds, points):
+    """Abgleich mit der YAML; Werte außerhalb von cad_supported_values sind dort schon abgedeckt."""
+    text = compare_bounds(bounds, points)
+    supported = next((node["cad_supported_values"] for node in alias_nodes if node.get("cad_supported_values")), None)
+    invalid = [value for value, record in points if not classify(record)["gueltig"]]
+    if supported and text.startswith("YAML zu weit") and all(value not in supported for value in invalid):
+        text += " – durch cad_supported_values {} schon abgedeckt".format(supported)
+    return text
+
+
+# --- Beziehungen und Vorschlag -------------------------------------------------------------
+# Die Formeln erklären die Messung; bewertet wird weiter nur das gebaute Modell (classify).
+# Je Beziehung prüft der Bericht, ob Formel und Messung in allen Läufen übereinstimmen.
+
+
+def _built(record):
+    inspect = record.get("inspect")
+    return inspect is not None and not inspect.get("error")
+
+
+def _has_message(record, text):
+    return any(text in error["meldung"] for error in record["result"].get("errors", []))
+
+
+def _brace_clash(params):
+    # Achsabstand der Pfosten im Feld: 1 SP lichte_breite + pfosten, 2 SP die Hälfte davon.
+    axes = params["lichte_breite"] + params["pfosten"]
+    reach = 2 * params["kopfband_ausladung"]
+    return 2 * reach > axes if params["stellplaetze"] == 2 else reach > axes
+
+
+def rafter_spacing(params):
+    """Tatsächlicher Achsabstand der Sparren (mm, exakt) nach der Formel des Bauskripts."""
+    roof_width = params["lichte_breite"] + 2 * params["pfosten"] + 2 * params["dach_ueberstand"]
+    return Fraction(roof_width - params["sparren_breite"], rafter_count(params) - 1)
+
+
+def _too_small_for_posts(params):
+    post = params["pfosten"]
+    return post > 0 and (params["lichte_breite"] <= 2 * post or params["lichte_tiefe"] <= 2 * post)
+
+
+RELATIONS = (
+    {
+        "id": "R1",
+        "beziehung": "lichte_hoehe > kopfband_ausladung",
+        "herleitung": "Das Kopfband reicht von der Unterkante des vorderen Querträgers (Höhe lichte_hoehe) "
+                      "um kopfband_ausladung nach unten. Bei Gleichheit steht es auf dem Boden (Unterkante 0 mm), "
+                      "darunter steckt es im Boden.",
+        "aliases": ("lichte_hoehe",),
+        "nur_gebaut": True,
+        "vorhersage": lambda params: params["lichte_hoehe"] <= params["kopfband_ausladung"],
+        "messung": lambda record: "kopfband_im_boden" in classify(record)["geometrie"],
+        "umsetzung": "plausibility_rules (zwei Knoten: inner_clear_height, knee_brace_reach). `lt_node` prüft "
+                     "„kleiner als“ und erfasst die Gleichheit (Kopfband steht auf dem Boden) nicht. Zu klären: "
+                     "zählen feste Werte (asked: false) in Bedingungen? Solange knee_brace_reach fest 550 mm ist, "
+                     "ginge auch bounds.minimum 551 an inner_clear_height.",
+    },
+    {
+        "id": "R2",
+        "beziehung": "2 · kopfband_ausladung < a, mit a = lichte_breite + pfosten (1 Stellplatz) "
+                     "bzw. a = (lichte_breite + pfosten) / 2 (2 Stellplätze)",
+        "herleitung": "a ist der Achsabstand der beiden Pfosten eines Feldes. Jedes Kopfband beginnt an der "
+                      "Pfostenachse und reicht waagerecht kopfband_ausladung ins Feld; die zwei Kopfbänder eines "
+                      "Feldes stoßen zusammen, sobald beide zusammen weiter reichen als a. Bei 2 Stellplätzen sitzt "
+                      "in jedem Feld eines am Außen- und eines am Mittelpfosten.",
+        "aliases": ("lichte_breite", "kopfband_ausladung"),
+        "nur_gebaut": True,
+        "vorhersage": _brace_clash,
+        "messung": lambda record: "kopfband_kollision" in classify(record)["geometrie"],
+        "umsetzung": "plausibility_rules, aber mit den heutigen Operatoren (all, eq, gte, lt_node) nicht "
+                     "ausdrückbar: Rechnung aus drei Werten, abhängig von stellplaetze. bounds ungeeignet. "
+                     "Möglich: neuer Operator, Prüfung im Bauskript vor dem Bau (wie R4) oder Kennwert nach dem Bau.",
+    },
+    {
+        "id": "R3",
+        "beziehung": "sparren_breite < s, mit s = (Dachbreite − sparren_breite) / (n − 1), "
+                     "Dachbreite = lichte_breite + 2 · pfosten + 2 · dach_ueberstand, "
+                     "n = max(2, ⌈(Dachbreite − sparren_breite) / sparren_abstand_max⌉ + 1)",
+        "herleitung": "s ist der tatsächliche Achsabstand der Sparren, n ihre Anzahl (build_carport.rafter_count). "
+                      "Ist ein Sparren breiter als s, überlappen Nachbarn. s ist höchstens sparren_abstand_max, "
+                      "kann aber deutlich kleiner sein – daher überlappen auch Sparren schmaler als "
+                      "sparren_abstand_max.",
+        "aliases": ("sparren_breite", "sparren_abstand_max"),
+        "nur_gebaut": True,
+        "vorhersage": lambda params: params["sparren_breite"] > rafter_spacing(params),
+        "messung": lambda record: "sparren_ueberlappen" in classify(record)["geometrie"],
+        "umsetzung": "Keine Regel nötig: Beide Werte sind asked: false (80 / 650 mm); mit diesen Vorgaben gilt "
+                     "die Beziehung, solange Dachbreite > 2 · sparren_breite. Werden die Vorgaben geändert, reicht "
+                     "sparren_breite ≤ sparren_abstand_max / 2 (dann ist s > sparren_breite, sobald mindestens "
+                     "drei Sparren liegen).",
+    },
+    {
+        "id": "R4",
+        "beziehung": "lichte_breite > 2 · pfosten und lichte_tiefe > 2 · pfosten",
+        "herleitung": "Regel des Bauskripts (build_carport.check_values, wie Makro v2); Fehler params_invalid "
+                      "vor dem Bau.",
+        "aliases": ("lichte_tiefe", "pfosten"),
+        "nur_gebaut": False,
+        "vorhersage": _too_small_for_posts,
+        "messung": lambda record: _has_message(record, "Pfosten zu klein"),
+        "umsetzung": "Prüft das Bauskript schon (params_invalid). Im Baum als plausibility_rules sinnvoll, damit "
+                     "der Hinweis vor dem Bau kommt; mit `lt_node` nicht ausdrückbar (Faktor 2). bounds ungeeignet "
+                     "(hängt von pfosten ab).",
+    },
+    {
+        "id": "B1",
+        "beziehung": "0 ≤ dachwinkel ≤ 89,9",
+        "herleitung": "Regel des Bauskripts (params_invalid). Innerhalb baut das Modell bei jedem gemessenen Winkel.",
+        "aliases": ("dachwinkel",),
+        "nur_gebaut": False,
+        "vorhersage": lambda params: not D(0) <= D(str(params["dachwinkel"])) <= D("89.9"),
+        "messung": lambda record: _has_message(record, "Dachneigung muss"),
+        "umsetzung": "bounds; die YAML hat sie schon (roof_pitch 0 – 89.9). Sinnvolle Neigung nur fachlich.",
+    },
+    {
+        "id": "B2",
+        "beziehung": "dach_ueberstand ≥ 0",
+        "herleitung": "Regel des Bauskripts (params_invalid).",
+        "aliases": ("dach_ueberstand",),
+        "nur_gebaut": False,
+        "vorhersage": lambda params: params["dach_ueberstand"] < 0,
+        "messung": lambda record: _has_message(record, "Dachüberstand darf nicht negativ"),
+        "umsetzung": "bounds; die YAML hat sie schon (roof_overhang minimum 0).",
+    },
+    {
+        "id": "B3",
+        "beziehung": "stellplaetze ∈ {1, 2}",
+        "herleitung": "Regel des Bauskripts (params_invalid); das Modell kennt nur 4 oder 6 Pfosten.",
+        "aliases": ("stellplaetze",),
+        "nur_gebaut": False,
+        "vorhersage": lambda params: params["stellplaetze"] not in (1, 2),
+        "messung": lambda record: _has_message(record, "nur 1 oder 2 Stellplätze"),
+        "umsetzung": "cad_supported_values [1, 2] – schon in der YAML. bounds bleiben Bedarf (minimum 1).",
+    },
+    {
+        "id": "B4",
+        "beziehung": "alle übrigen Längen > 0",
+        "herleitung": "Regel des Bauskripts (params_invalid).",
+        "aliases": ("pfosten",),
+        "nur_gebaut": False,
+        "vorhersage": lambda params: any(params[alias] <= 0 for alias in GRID
+                                         if alias not in ("stellplaetze", "dachwinkel", "dach_ueberstand")),
+        "messung": lambda record: _has_message(record, "muss größer als 0 mm sein"),
+        "umsetzung": "bounds minimum 1; die YAML hat sie schon.",
+    },
+)
+
+# Vorschlag je Alias (Spalte in der Haupttabelle); Nummern verweisen auf RELATIONS.
+PROPOSAL = {
+    "stellplaetze": "B3: cad_supported_values [1, 2] (vorhanden)",
+    "lichte_breite": "R2, R4; Obergrenze nur fachlich",
+    "lichte_tiefe": "R4; Obergrenze nur fachlich",
+    "lichte_hoehe": "R1; Obergrenze nur fachlich",
+    "dachwinkel": "B1: bounds passen; sinnvolle Neigung nur fachlich",
+    "pfosten": "B4, R4; sonst nur fachlich",
+    "traeger_tiefe": "nur fachlich",
+    "traeger_hoehe": "nur fachlich",
+    "dach_ueberstand": "B2: bounds passen; Obergrenze nur fachlich",
+    "dach_dicke": "nur fachlich",
+    "sparren_breite": "R3 (asked: false, mit Vorgabe erfüllt)",
+    "sparren_hoehe": "nur fachlich",
+    "sparren_abstand_max": "R3 (asked: false, mit Vorgabe erfüllt)",
+    "kopfband_ausladung": "R1, R2 (asked: false, Vorgabe 550)",
+    "kopfband_breite": "nur fachlich",
+    "kopfband_staerke": "nur fachlich",
+}
+
+
+def brackets(points):
+    """Stellen, an denen gültig ↔ ungültig wechselt: (gültiger Wert, ungültiger Wert, Grund)."""
+    found = []
+    for (low, low_record), (high, high_record) in zip(points, points[1:]):
+        low_ok, high_ok = classify(low_record)["gueltig"], classify(high_record)["gueltig"]
+        if low_ok and not high_ok:
+            found.append((low, high, reason(high_record)))
+        elif high_ok and not low_ok:
+            found.append((high, low, reason(low_record)))
+    return found
+
+
+def evidence(records, bases, aliases):
+    texts = []
+    for alias in aliases:
+        for basis in bases:
+            for valid, invalid, why in brackets(alias_points(records, basis, alias, bases)):
+                texts.append("{} ({}): {} gültig, {} ungültig ({})".format(alias, basis, fmt(valid), fmt(invalid), why))
+    return "<br>".join(texts) or "–"
+
+
+def consistency(records, relation):
+    """(passend, geprüft, abweichende Läufe): Vorhersage der Formel gegen den Befund im Modell."""
+    checked = [record for record in records if _built(record) or not relation["nur_gebaut"]]
+    wrong = [record["key"] for record in checked
+             if bool(relation["vorhersage"](record["params"])) != bool(relation["messung"](record))]
+    return len(checked) - len(wrong), len(checked), wrong
+
+
+def relation_table(records, bases):
+    lines = ["| Nr | Beziehung | Herleitung | Messgrundlage (Basis-Raster) | Formel = Messung | Umsetzung |",
+             "|---|---|---|---|---|---|"]
+    for relation in RELATIONS:
+        matched, total, wrong = consistency(records, relation)
+        check = "{} von {} Läufen".format(matched, total)
+        if wrong:
+            check += "; abweichend: " + ", ".join(wrong[:5])
+        lines.append("| {} | {} | {} | {} | {} | {} |".format(
+            relation["id"], relation["beziehung"], relation["herleitung"],
+            evidence(records, bases, relation["aliases"]), check, relation["umsetzung"]))
+    return "\n".join(lines)
+
+
+def only_technical(records):
+    """Aliase, bei denen kein Lauf, der nur sie ändert, ungültig war: keine gemessene Grenze."""
+    return [alias for alias in GRID
+            if not any(set(record["changes"]) == {alias} and not classify(record)["gueltig"] for record in records)]
+
+
+def relations_section(records, bases):
+    return "\n".join([
+        "Die Grenzen aus der Tabelle oben sind Beziehungen zwischen Werten. Spalte „Formel = Messung“: in wie "
+        "vielen Läufen die Formel genau dann eine Grenze vorhersagt, wenn das gebaute Modell sie zeigt (R1–R3: "
+        "gebaute Modelle; R4, B1–B4: alle Läufe). Bewertet wurde nur das Modell; die Formeln erklären die Messung.",
+        "",
+        relation_table(records, bases),
+        "",
+        "**Nur fachlich** (im getesteten Bereich keine Grenze gemessen, daher keine Messgrundlage für bounds "
+        "außer minimum 1): " + ", ".join(only_technical(records)) + ". Bei den übrigen Aliasen ist die "
+        "Obergrenze nur fachlich, siehe Spalte „Vorschlag“.",
+    ])
+
+
+# --- Beobachtungen ---------------------------------------------------------------------------
+
+
+def _baseline(records, basis):
+    return next((record for record in records if record["basis"] == basis and record["changes"] == {}), None)
+
+
+def _edge_rafters(record):
+    """(Sparren ohne Querträger darunter, alle Sparren, kleinster Abstand dieser Sparren zum Träger)."""
+    parts = record["inspect"]["parts"]
+    beam = parts["TraegerVorne"]["bbox"]
+    rafters = [name for name, part in parts.items() if part["group"] == "SparrenGruppe"]
+    edge = [name for name in rafters if not _x_overlap(parts[name]["bbox"], beam)]
+    gaps = [pair["dist_mm"] for pair in record["inspect"]["pairs"]
+            if pair["kind"] == "sparren_traeger" and pair["a"] in edge and pair["b"] == "TraegerVorne"]
+    return edge, rafters, (round(min(gaps)) if gaps else None)
+
+
+def height_observation(records, bases):
+    texts = []
+    for basis in bases:
+        points = [(value, record) for value, record in alias_points(records, basis, "dachwinkel", bases)
+                  if classify(record)["gueltig"]]
+        tall = [value for value, record in points if "gesamthoehe_ueber_5m" in classify(record)["hinweise"]]
+        lower = [value for value, record in points if tall and value < tall[0]]
+        if tall:
+            texts.append("{}: über 5 m ab {}° (bei {}° noch darunter)".format(
+                basis, fmt(tall[0]), fmt(lower[-1]) if lower else "–"))
+    baseline = _baseline(records, "2SP_25grad")
+    height = classify(baseline)["gesamthoehe_mm"] if baseline else None
+    return ("**Gesamthöhe über 5 m.** Das Vertragsbeispiel job_2 (2 Stellplätze, 25°) ist {} mm hoch (höchster "
+            "Punkt der Dachplatte). Gemessen: {}. Ist 5 m als Obergrenze gemeint, widerspricht ihr schon das "
+            "Vertragsbeispiel. Für eine Prüfung im Backend (outer_max_height) fehlt in result.json ein Kennwert "
+            "gesamthoehe_mm (offener Punkt 9, Hinweis 6 in docs/schnittstellen.md).").format(
+                height if height is not None else "?", "; ".join(texts) or "–")
+
+
+def edge_rafter_observation(records, bases):
+    baseline = _baseline(records, "1SP_5grad")
+    if not baseline or not _built(baseline):
+        return "**Randsparren:** keine Messung."
+    edge, rafters, gap = _edge_rafters(baseline)
+    params = baseline["params"]
+    by_overhang = []
+    for value, record in alias_points(records, "1SP_5grad", "dach_ueberstand", bases):
+        if _built(record):
+            by_overhang.append("{} mm: {}".format(fmt(value), len(_edge_rafters(record)[0])))
+    return ("**Äußere Sparren liegen nicht auf den Querträgern.** Die Querträger enden an der äußeren Pfostenkante "
+            "(Länge lichte_breite + 2 · pfosten), die Sparren verteilen sich über die ganze Dachbreite einschließlich "
+            "Überstand. Ab dach_ueberstand ≥ sparren_breite liegen die beiden äußeren Sparren daneben. Basis 1SP_5grad: "
+            "{} von {} Sparren, {} mm neben dem Querträger (= dach_ueberstand − sparren_breite = {} − {}). "
+            "Sparren ohne Auflager je dach_ueberstand: {}. Der Scan wertet das nicht als Befund, sonst wäre schon die "
+            "Basis ungültig.").format(len(edge), len(rafters), gap, params["dach_ueberstand"], params["sparren_breite"],
+                                       ", ".join(by_overhang))
+
+
+def parking_observation(nodes):
+    node = nodes["stellplaetze"][0]
+    return ("**stellplaetze „YAML zu weit“.** {} hat bounds minimum {} ohne maximum, aber schon "
+            "cad_supported_values {}. Größere Anzahlen bleiben als Bedarf erfassbar, ein Bau wird abgelehnt – "
+            "die gemessene Grenze ist damit schon abgebildet.").format(
+                node["id"], node["bounds"]["minimum"], node.get("cad_supported_values"))
+
+
+def observations_section(records, bases, nodes):
+    return "\n\n".join([
+        "- " + height_observation(records, bases),
+        "- " + edge_rafter_observation(records, bases),
+        "- " + parking_observation(nodes),
+    ])
+
+
+def brace_hint_note(records):
+    valid = [record for record in records if classify(record)["gueltig"]]
+    hit = sum(1 for record in valid if "kopfband_unter_lichter_hoehe" in classify(record)["hinweise"])
+    return ("- Der Hinweis **kopfband_unter_lichter_hoehe** trifft in {} von {} gültigen Läufen zu (Basis: "
+            "Kopfband endet bei 1950 mm, lichte Höhe 2500 mm). Ursache ist offener Punkt 2 (was „lichte Höhe“ "
+            "meint). Er steht deshalb nicht in der Spalte „Hinweise“, nur in der CSV.").format(hit, len(valid))
 
 
 def zero_checks(record):
@@ -575,10 +890,19 @@ def build_report(records, bases, nodes):
         "- **Gültig**: baut und hat keinen GEOMETRIE-Befund (z. B. Kopfband im Boden, Bauteile ineinander).",
         "- **Hinweise** sind gültig, aber ungewöhnlich; zur Entscheidung an Peter.",
         "- Gemessen ist nur die Geometrie. Fachliche Grenzen (Querschnitte, Spannweiten) sind nicht geprüft.",
+        brace_hint_note(records),
         "",
         "## Ergebnis je Alias",
         "",
         main_table(records, bases, nodes),
+        "",
+        "## Beziehungen und Vorschlag",
+        "",
+        relations_section(records, bases),
+        "",
+        "## Beobachtungen",
+        "",
+        observations_section(records, bases, nodes),
         "",
         "## 0° (Flachdach als Pultdach)",
         "",
