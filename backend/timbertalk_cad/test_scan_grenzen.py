@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from timbertalk_cad.cad.build_carport import check_values
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "scan_grenzen.py"
 _spec = importlib.util.spec_from_file_location("scan_grenzen", SCRIPT)
 scan = importlib.util.module_from_spec(_spec)
@@ -282,10 +284,45 @@ def test_consistency_reports_mismatching_runs():
     assert scan.consistency([in_ground, wrong, unbuilt], relation("R1")) == (1, 2, ["1SP_5grad|lichte_hoehe=551"])
 
 
-def test_post_rule_uses_the_message_of_the_build_script():
-    record = make_record({"lichte_tiefe": 280}, ok=False, errors=["params_invalid"])
-    record["result"]["errors"][0]["meldung"] = "Die lichte Tiefe von 280 mm ist für 140 mm breite Pfosten zu klein."
-    assert scan.consistency([record], relation("R4")) == (1, 1, [])
+RULE_IDS = ("R4", "B1", "B2", "B3", "B4")
+
+
+@pytest.mark.parametrize(("changes", "broken"), [
+    ({}, []),
+    ({"lichte_breite": 280}, ["R4"]),
+    ({"lichte_tiefe": 280}, ["R4"]),
+    ({"lichte_tiefe": 281}, []),
+    ({"dachwinkel": Decimal("-1")}, ["B1"]),
+    ({"dachwinkel": Decimal("89.9")}, []),
+    ({"dachwinkel": Decimal("90")}, ["B1"]),
+    ({"dach_ueberstand": -1}, ["B2"]),
+    ({"dach_ueberstand": 0}, []),
+    ({"stellplaetze": 0}, ["B3"]),
+    ({"stellplaetze": 3}, ["B3"]),
+    ({"pfosten": 0}, ["B4"]),
+    ({"dach_dicke": 0}, ["B4"]),
+    ({"dach_ueberstand": -1, "stellplaetze": 3}, ["B2", "B3"]),
+])
+def test_rules_match_the_build_script_for_any_message_text(changes, broken):
+    # Ablehnung kommt vom echten Bauskript; der Meldungstext wird ersetzt, weil er nicht zählen darf.
+    errors = check_values({**PARAMS_ONE, **changes})
+    assert bool(errors) is bool(broken)
+    record = make_record(changes, ok=not errors, errors=[error["code"] for error in errors])
+    for error in record["result"]["errors"]:
+        error["meldung"] = "beliebiger Text"
+    assert [rule for rule in RULE_IDS if relation(rule)["messung"](record)] == broken
+    for rule in RULE_IDS:
+        assert scan.consistency([record], relation(rule)) == (1, 1, [])
+
+
+def test_rule_mismatch_between_formula_and_build_script_is_reported():
+    # Bauskript lehnt ab, was keine Regel erklärt – und baut, was eine Regel verbietet.
+    unexplained = make_record({"lichte_hoehe": 2000}, ok=False, errors=["params_invalid"])
+    accepted = make_record({"dachwinkel": Decimal("90")}, inspect=model())
+    other_error = make_record({"lichte_hoehe": 1800}, ok=False, errors=["build_failed"])
+    records = [unexplained, accepted, other_error]
+    assert scan.consistency(records, relation("B1")) == (1, 3, [unexplained["key"], accepted["key"]])
+    assert scan.consistency(records, relation("B2")) == (2, 3, [unexplained["key"]])
 
 
 def test_only_technical_lists_aliases_without_any_invalid_run():

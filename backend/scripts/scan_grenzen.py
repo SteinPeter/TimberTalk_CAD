@@ -530,8 +530,18 @@ def _built(record):
     return inspect is not None and not inspect.get("error")
 
 
-def _has_message(record, text):
-    return any(text in error["meldung"] for error in record["result"].get("errors", []))
+def _rejected_by(record, relation_id):
+    """Hat das Bauskript den Lauf wegen dieser Regel abgelehnt (R4, B1–B4)?
+
+    Alle Regeln liefern denselben Code params_invalid; welche verletzt ist, steht in den Werten. Der
+    Meldungstext zählt nicht, er darf sich ändern. Lehnt das Bauskript Werte ab, die keine Regel hier
+    erklärt, gilt das für jede Regel als Befund: Dann zeigt consistency() die Abweichung.
+    """
+    if all(error["code"] != "params_invalid" for error in record["result"].get("errors", [])):
+        return False
+    broken = [relation["id"] for relation in RELATIONS
+              if not relation["nur_gebaut"] and relation["vorhersage"](record["params"])]
+    return relation_id in broken or not broken
 
 
 def _brace_clash(params):
@@ -610,7 +620,7 @@ RELATIONS = (
         "aliases": ("lichte_tiefe", "pfosten"),
         "nur_gebaut": False,
         "vorhersage": _too_small_for_posts,
-        "messung": lambda record: _has_message(record, "Pfosten zu klein"),
+        "messung": lambda record: _rejected_by(record, "R4"),
         "umsetzung": "Prüft das Bauskript schon (params_invalid). Im Baum als plausibility_rules sinnvoll, damit "
                      "der Hinweis vor dem Bau kommt; mit `lt_node` nicht ausdrückbar (Faktor 2). bounds ungeeignet "
                      "(hängt von pfosten ab).",
@@ -622,7 +632,7 @@ RELATIONS = (
         "aliases": ("dachwinkel",),
         "nur_gebaut": False,
         "vorhersage": lambda params: not D(0) <= D(str(params["dachwinkel"])) <= D("89.9"),
-        "messung": lambda record: _has_message(record, "Dachneigung muss"),
+        "messung": lambda record: _rejected_by(record, "B1"),
         "umsetzung": "bounds; die YAML hat sie schon (roof_pitch 0 – 89.9). Sinnvolle Neigung nur fachlich.",
     },
     {
@@ -632,7 +642,7 @@ RELATIONS = (
         "aliases": ("dach_ueberstand",),
         "nur_gebaut": False,
         "vorhersage": lambda params: params["dach_ueberstand"] < 0,
-        "messung": lambda record: _has_message(record, "Dachüberstand darf nicht negativ"),
+        "messung": lambda record: _rejected_by(record, "B2"),
         "umsetzung": "bounds; die YAML hat sie schon (roof_overhang minimum 0).",
     },
     {
@@ -642,7 +652,7 @@ RELATIONS = (
         "aliases": ("stellplaetze",),
         "nur_gebaut": False,
         "vorhersage": lambda params: params["stellplaetze"] not in (1, 2),
-        "messung": lambda record: _has_message(record, "nur 1 oder 2 Stellplätze"),
+        "messung": lambda record: _rejected_by(record, "B3"),
         "umsetzung": "cad_supported_values [1, 2] – schon in der YAML. bounds bleiben Bedarf (minimum 1).",
     },
     {
@@ -653,7 +663,7 @@ RELATIONS = (
         "nur_gebaut": False,
         "vorhersage": lambda params: any(params[alias] <= 0 for alias in GRID
                                          if alias not in ("stellplaetze", "dachwinkel", "dach_ueberstand")),
-        "messung": lambda record: _has_message(record, "muss größer als 0 mm sein"),
+        "messung": lambda record: _rejected_by(record, "B4"),
         "umsetzung": "bounds minimum 1; die YAML hat sie schon.",
     },
 )
@@ -732,7 +742,7 @@ def relations_section(records, bases):
     return "\n".join([
         "Die Grenzen aus der Tabelle oben sind Beziehungen zwischen Werten. Spalte „Formel = Messung“: in wie "
         "vielen Läufen die Formel genau dann eine Grenze vorhersagt, wenn das gebaute Modell sie zeigt (R1–R3: "
-        "gebaute Modelle; R4, B1–B4: alle Läufe). Bewertet wurde nur das Modell; die Formeln erklären die Messung.",
+        "gebaute Modelle; R4, B1–B4: alle Läufe, verglichen mit der Ablehnung params_invalid). Bewertet wurde nur das Modell; die Formeln erklären die Messung.",
         "",
         relation_table(records, bases),
         "",

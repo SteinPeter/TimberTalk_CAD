@@ -49,7 +49,7 @@ Je Lauf wurde genau ein Alias gegenüber `job_1_stellplatz_5grad.json` (1SP_5gra
 
 ## Beziehungen und Vorschlag
 
-Die Grenzen aus der Tabelle oben sind Beziehungen zwischen Werten. Spalte „Formel = Messung“: in wie vielen Läufen die Formel genau dann eine Grenze vorhersagt, wenn das gebaute Modell sie zeigt (R1–R3: gebaute Modelle; R4, B1–B4: alle Läufe). Bewertet wurde nur das Modell; die Formeln erklären die Messung.
+Die Grenzen aus der Tabelle oben sind Beziehungen zwischen Werten. Spalte „Formel = Messung“: in wie vielen Läufen die Formel genau dann eine Grenze vorhersagt, wenn das gebaute Modell sie zeigt (R1–R3: gebaute Modelle; R4, B1–B4: alle Läufe, verglichen mit der Ablehnung params_invalid). Bewertet wurde nur das Modell; die Formeln erklären die Messung.
 
 | Nr | Beziehung | Herleitung | Messgrundlage (Basis-Raster) | Formel = Messung | Umsetzung |
 |---|---|---|---|---|---|
