@@ -78,17 +78,17 @@ def check_values(params):
 
     spaces = params["stellplaetze"]
     if spaces not in (1, 2):
-        errors.append(_error("Das CAD-Modell baut nur 1 oder 2 Stellplätze, nicht {}.".format(spaces)))
+        errors.append(_error("{} Stellplätze wurden eingegeben. Wählen Sie 1 oder 2 Stellplätze, um den Carport zu erzeugen.".format(spaces)))
 
     for alias in POSITIVE_LENGTHS:
         if params[alias] <= 0:
-            errors.append(_error("{} muss größer als 0 mm sein, nicht {} mm.".format(labels[alias], params[alias])))
+            errors.append(_error("{}: {} mm sind eingegeben. Geben Sie mindestens 1 mm ein.".format(labels[alias], params[alias])))
     if params["dach_ueberstand"] < 0:
-        errors.append(_error("Der Dachüberstand darf nicht negativ sein ({} mm).".format(params["dach_ueberstand"])))
+        errors.append(_error("Dachüberstand: {} mm sind eingegeben. Geben Sie 0 mm für ein Dach ohne Überstand oder einen positiven Wert ein.".format(params["dach_ueberstand"])))
 
     angle = params["dachwinkel"]
     if not 0 <= angle <= 89.9:
-        errors.append(_error("Die Dachneigung muss zwischen 0 und 89,9 Grad liegen."))
+        errors.append(_error("Wählen Sie für die Dachneigung einen Wert von 0° bis 89,9°. Bei 0° ist das Dach waagerecht."))
 
     post = params["pfosten"]
     if post > 0:
@@ -96,7 +96,7 @@ def check_values(params):
             if params[alias] <= 2 * post:
                 errors.append(_error(
                     "Die lichte {} von {} mm ist für {} mm breite Pfosten zu klein. "
-                    "Sie muss größer als {} mm sein.".format(word, params[alias], post, 2 * post)
+                    "Erhöhen Sie die lichte {} auf mindestens {} mm oder wählen Sie schmalere Pfosten.".format(word, params[alias], post, word, 2 * post + 1)
                 ))
     return errors
 

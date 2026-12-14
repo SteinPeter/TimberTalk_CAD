@@ -22,6 +22,20 @@ def test_timeout(monkeypatch, tmp_path):
     assert result["errors"][0]["code"] == "freecad_timeout"
 
 
+def test_start_failure_keeps_technical_detail_in_log(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(adapter, "find_freecadcmd", lambda: Path("/fake/freecadcmd"))
+
+    def fail(*args, **kwargs):
+        raise OSError("permission denied for work directory")
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    result = adapter.run_job({"out_dir": str(tmp_path)})
+    assert result["errors"][0]["code"] == "freecad_failed"
+    assert "zuständige Person" in result["errors"][0]["meldung"]
+    assert "permission denied" not in result["errors"][0]["meldung"]
+    assert "permission denied" in caplog.text
+
+
 @pytest.mark.parametrize("exit_code, expected", [(0, "result_missing"), (1, "result_missing")])
 def test_old_result_cannot_mask_failure(monkeypatch, tmp_path, exit_code, expected):
     (tmp_path / "result.json").write_text('{"ok": true}', encoding="utf-8")

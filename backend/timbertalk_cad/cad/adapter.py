@@ -1,6 +1,7 @@
 """Startet FreeCAD als separaten Prozess und liest das Ergebnis des aktuellen Laufs."""
 
 import json
+import logging
 import os
 import subprocess
 from decimal import Decimal
@@ -8,6 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory, gettempdir, mkdtemp
 
 from timbertalk_cad.settings import find_freecadcmd
+
+logger = logging.getLogger(__name__)
 
 CAD_DIR = Path(__file__).resolve().parent
 RESULT_FIELDS = {
@@ -44,7 +47,7 @@ def run_job(job: dict, *, timeout_s: float = 120) -> dict:
     """
     executable = find_freecadcmd()
     if executable is None:
-        return _failure(job, "freecad_failed", "FreeCADCmd wurde nicht gefunden.")
+        return _failure(job, "freecad_failed", "Das Modell konnte nicht erstellt werden, weil FreeCAD auf dem Server nicht eingerichtet ist. Bitte wenden Sie sich an die zuständige Person.")
     try:
         out_dir = Path(job["out_dir"]).resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -65,9 +68,10 @@ def run_job(job: dict, *, timeout_s: float = 120) -> dict:
                 capture_output=True, timeout=timeout_s, check=False,
             )
     except subprocess.TimeoutExpired:
-        return _failure(job, "freecad_timeout", "FreeCAD hat das Zeitlimit überschritten.")
+        return _failure(job, "freecad_timeout", "Die Modellerstellung hat zu lange gedauert. Versuchen Sie es erneut. Wenn der Fehler erneut auftritt, wenden Sie sich an die zuständige Person.")
     except (OSError, ValueError, KeyError) as exc:
-        return _failure(job, "freecad_failed", f"FreeCAD konnte nicht ausgeführt werden: {exc}")
+        logger.warning("FreeCAD-Auftrag konnte nicht gestartet werden: %s", exc)
+        return _failure(job, "freecad_failed", "Die Modellerstellung konnte nicht gestartet werden. Bitte wenden Sie sich an die zuständige Person.")
 
     try:
         result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
@@ -82,7 +86,8 @@ def run_job(job: dict, *, timeout_s: float = 120) -> dict:
             if not isinstance(name, str) or Path(name).name != name or not (run_dir / name).is_file():
                 raise ValueError("Eine gemeldete Ausgabedatei fehlt oder hat einen ungültigen Namen.")
     except (OSError, ValueError) as exc:
-        return _failure(job, "result_missing", f"FreeCAD lieferte kein gültiges Ergebnis: {exc}")
+        logger.warning("FreeCAD-Ergebnis konnte nicht gelesen werden: %s", exc)
+        return _failure(job, "result_missing", "Die Modellerstellung wurde nicht erfolgreich abgeschlossen. Versuchen Sie es erneut oder wenden Sie sich an die zuständige Person.")
 
     result["files"] = {kind: f"{run_dir.name}/{name}" for kind, name in result["files"].items()}
     return result
