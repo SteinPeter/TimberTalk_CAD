@@ -448,7 +448,7 @@
     $("create-button").addEventListener("click", () => runAction(async () => {
       await newDesign();
       await loadModel();
-      setNotice("Der Entwurf ist angelegt. Fülle die Felder aus und speichere die Antworten.");
+      setNotice("Der Entwurf ist angelegt. Füllen Sie die Felder aus und speichern Sie die Antworten.");
     }));
     $("demo-one-button").addEventListener("click", () => runAction(() => applyDemo(1)));
     $("demo-two-button").addEventListener("click", () => runAction(() => applyDemo(2)));
@@ -474,7 +474,7 @@
     });
     const viewerTimeout = setTimeout(() => {
       const error = $("viewer-error");
-      error.textContent = "Die 3D-Ansicht konnte nicht gestartet werden. Prüfe die Internetverbindung und lade die Seite neu.";
+      error.textContent = "Die 3D-Ansicht konnte nicht gestartet werden. Prüfen Sie die Internetverbindung und laden Sie die Seite neu.";
       error.hidden = false;
     }, 10000);
     customElements.whenDefined("model-viewer").then(() => clearTimeout(viewerTimeout));
@@ -485,7 +485,7 @@
       await loadTemplate();
     }
     catch (error) {
-      setNotice(`Der Fragebogen konnte nicht geladen werden: ${error.message}. Prüfe, ob das Backend mit Datenbank gestartet ist.`, true);
+      setNotice(`Der Fragebogen konnte nicht geladen werden: ${error.message}. Prüfen Sie, ob das Backend mit Datenbank gestartet ist.`, true);
       for (const id of ["create-button", "demo-one-button", "demo-two-button"]) $(id).disabled = true;
       return;
     }

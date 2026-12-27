@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <meta name="description" content="TimberTalk CAD – Carport konfigurieren und als 3D-Modell ansehen">
   <title>TimberTalk · Carport-Konfigurator</title>
   <link rel="stylesheet" href="/styles.css">
@@ -12,16 +12,22 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><div class="brand-icon" aria-hidden="true">T</div><div><strong>TimberTalk</strong><small>CAD-Konfigurator</small></div></div>
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <path d="M4 17 16 6l12 11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        <rect x="7" y="20" width="18" height="4" rx="1" fill="currentColor" />
+      </svg>
+      <div><strong>TimberTalk</strong><small>CAD-Konfigurator</small></div>
+    </div>
     <div class="connection"><span id="connection-dot" class="dot" aria-hidden="true"></span><span id="connection-text">Verbindung wird geprüft</span></div>
   </header>
 
   <main class="page">
-    <div class="intro"><h1>Carport konfigurieren</h1><p>Beantworte die Fragen, lass den Entwurf prüfen und betrachte das Modell in 3D. Die Vorschau dient der Planung.</p></div>
+    <div class="intro"><h1>Carport konfigurieren</h1><p>Beantworten Sie die Fragen, lassen Sie den Entwurf prüfen und betrachten Sie das Modell in 3D. Die Vorschau dient der Planung.</p></div>
     <div class="workspace">
       <section class="panel form-panel" aria-labelledby="form-title">
         <div class="section-heading"><div><h2 id="form-title">Eingaben</h2></div><span class="pill" id="design-badge">Noch kein Entwurf</span></div>
-        <p class="muted small">Beginne einen neuen Entwurf oder lade einen der beiden Demo-Fälle. Danach kannst du alle Werte bearbeiten.</p>
+        <p class="muted small">Beginnen Sie einen neuen Entwurf oder laden Sie einen der beiden Demo-Fälle. Danach können Sie alle Werte bearbeiten.</p>
         <div class="actions examples">
           <button type="button" class="button primary" id="create-button">Neuen Entwurf anlegen</button>
           <button type="button" class="button secondary" id="demo-one-button">Demo: 1 Stellplatz · 5°</button>
@@ -55,7 +61,7 @@
           </model-viewer>
           <p id="viewer-error" class="viewer-error" role="status" hidden></p>
         </div>
-        <div class="viewer-bottom"><p class="muted small" id="viewer-info">Das angezeigte Modell ist ein Demo-Modell, bis eine echte GLB-Datei für deinen Entwurf verfügbar ist.</p><button class="button secondary small-button" type="button" id="refresh-model-button">3D erneut prüfen</button></div>
+        <div class="viewer-bottom"><p class="muted small" id="viewer-info">Das angezeigte Modell ist ein Demo-Modell, bis eine echte GLB-Datei für Ihren Entwurf verfügbar ist.</p><button class="button secondary small-button" type="button" id="refresh-model-button">3D erneut prüfen</button></div>
         <div class="hint"><strong>Bedienung:</strong> Mit der Maus drehen, mit dem Mausrad zoomen. Die Vorschau ist nicht maßhaltig, solange „Demo-Modell“ angezeigt wird.</div>
         <div class="viewer-specs" id="viewer-specs" aria-live="polite"><div><span>Entwurf</span><strong id="spec-id">–</strong></div><div><span>Validierung</span><strong id="spec-complete">–</strong></div></div>
       </section>
