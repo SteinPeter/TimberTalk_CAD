@@ -1,6 +1,6 @@
 {
   "template_id": "carport",
-  "template_revision": "0.1.0-draft.6",
+  "template_revision": "0.1.0-draft.7",
   "status": "draft_not_accepted",
   "title": "Carport – Bedarf und Geometrie",
   "locale": "de-DE",
@@ -33,7 +33,7 @@
       "id": "parking_spaces",
       "order": 20,
       "question_de": "Wie viele Stellplätze werden benötigt?",
-      "help_de": "Für die CAD-Demo leitet das Modell die Pfostenanordnung aus der Stellplatzzahl ab. Ein Stellplatz ergibt vier Pfosten in zwei Außenreihen. Zwei Stellplätze ergeben sechs Pfosten, davon zwei in der Mittelreihe. Andere Anzahlen sind Bedarf für spätere Varianten.",
+      "help_de": "Ein Stellplatz ergibt vier Pfosten, zwei Stellplätze ergeben sechs. Mehr als zwei Stellplätze halten wir als Wunsch fest, können sie aber noch nicht bauen.",
       "type": "integer",
       "unit": "count",
       "bounds": {
@@ -52,7 +52,7 @@
       "id": "inner_width",
       "order": 40,
       "question_de": "Welche lichte Innenbreite zwischen den begrenzenden Bauteilen wird benötigt?",
-      "help_de": "Innenmaß, kein Außenmaß. Bei zwei oder mehr Stellplätzen muss die Breite ausdrücklich bestätigt werden; es wird keine Breite aus der Anzahl abgeleitet. Beim v2-Doppelcarport ist hier der lichte Gesamtabstand zwischen den Außenpfosten gefragt. Der Mittelpfosten unterteilt diesen Abstand in zwei Öffnungen.",
+      "help_de": "Innen zwischen den äußeren Pfosten gemessen. Bei zwei Stellplätzen ist die gesamte Breite gemeint; der Mittelpfosten teilt sie in zwei Öffnungen. Ab zwei Stellplätzen müssen Sie die Breite ausdrücklich bestätigen.",
       "type": "integer",
       "unit": "mm",
       "bounds": {
@@ -81,7 +81,7 @@
       "id": "inner_clear_height",
       "order": 60,
       "question_de": "Welche lichte Durchfahrtshöhe muss an der niedrigsten Stelle frei bleiben?",
-      "help_de": "Geben Sie die benötigte freie Höhe über dem Boden im Fahrbereich an. Querträger und Kopfbänder können die Durchfahrt einschränken. Die Höhe bis zur Unterkante des vorderen Querträgers ist das Referenzmaß im CAD-Modell.",
+      "help_de": "Vom Boden bis zur Unterkante des vorderen Querträgers gemessen. Achtung: Die schrägen Kopfbänder an den Pfosten reichen tiefer herab.",
       "type": "integer",
       "unit": "mm",
       "bounds": {
@@ -201,7 +201,7 @@
       "id": "roof_form",
       "order": 110,
       "question_de": "Welche grundlegende Dachform ist gewünscht?",
-      "help_de": "Die erste CAD-Demo mit AP-2.2 v2 unterstützt ein Pultdach mit 5° bei einem Stellplatz oder 25° bei zwei Stellplätzen. Weitere Dachwünsche können in der Bedarfserfassung festgehalten werden, liegen jedoch außerhalb der beiden CAD-Demos. Für die Demo-Übergabe sind nur Pultdach und die Kombinationen 1 Stellplatz mit 5° bzw. 2 Stellplätze mit 25° vorgesehen. Abweichende Wünsche zur Abstimmung markieren und bei der Übergabe nicht stillschweigend auf Demo-Werte ändern.",
+      "help_de": "Bauen können wir bisher nur ein Pultdach. Andere Dachformen halten wir als Wunsch fest.",
       "type": "single_choice",
       "options": [
         {
@@ -228,7 +228,7 @@
       "id": "roof_pitch",
       "order": 120,
       "question_de": "Welche Dachneigung in Grad ist gewünscht?",
-      "help_de": "Auch ein Flachdach erhält keine automatisch angenommene Neigung.",
+      "help_de": "Bitte geben Sie die Neigung immer selbst an, auch bei einem Flachdach. Wir nehmen keinen Wert an.",
       "type": "number",
       "unit": "deg",
       "bounds": {
@@ -264,7 +264,7 @@
       "id": "roof_fall_direction",
       "order": 140,
       "question_de": "In welche Richtung soll das Pultdach abfallen?",
-      "help_de": "Links/rechts/vorne/hinten beziehen sich auf die noch mit Peter festzulegende Modellansicht.",
+      "help_de": "Vorne ist die niedrige Seite des Carports. Bauen können wir bisher nur ein Dach, das nach vorne abfällt.",
       "type": "single_choice",
       "options": [
         {
@@ -311,6 +311,7 @@
       "id": "post_section_depth",
       "order": 170,
       "question_de": "Welche zweite Querschnittsabmessung der Pfosten ist vorgesehen?",
+      "help_de": "Bauen können wir bisher nur quadratische Pfosten. Bitte tragen Sie dafür denselben Wert ein wie bei der ersten Abmessung.",
       "type": "integer",
       "unit": "mm",
       "bounds": {
@@ -325,7 +326,7 @@
       "id": "beam_section_width",
       "order": 180,
       "question_de": "Welche Querschnittsdicke in Tiefenrichtung ist für den vorderen und hinteren Querträger gewünscht?",
-      "help_de": "Das gemeinsame Maß liegt entlang der Y-Achse des v2-Modells.",
+      "help_de": "Dicke des Querträgers, von vorne nach hinten gemessen.",
       "type": "integer",
       "unit": "mm",
       "bounds": {
@@ -340,7 +341,7 @@
       "id": "beam_section_height",
       "order": 190,
       "question_de": "Welche Querschnittshöhe ist für den vorderen und hinteren Querträger gewünscht?",
-      "help_de": "Das gemeinsame Maß liegt entlang der Z-Achse des v2-Modells.",
+      "help_de": "Höhe des Querträgers, von unten nach oben gemessen.",
       "type": "integer",
       "unit": "mm",
       "bounds": {
@@ -355,7 +356,7 @@
       "id": "roof_overhang",
       "order": 200,
       "question_de": "Welcher einheitliche horizontale Dachüberstand ist gewünscht?",
-      "help_de": "Vorläufige Vereinfachung: gleicher Überstand an allen Seiten, gemessen ab äußerer Pfostenkante. Die genaue Geometriezuordnung muss bestätigt werden.",
+      "help_de": "So weit ragt das Dach an allen vier Seiten waagerecht über die Außenkante der Pfosten hinaus.",
       "type": "integer",
       "unit": "mm",
       "bounds": {

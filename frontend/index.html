@@ -41,6 +41,10 @@
           <div id="review-text" class="small"></div>
           <ul id="global-issues"></ul>
         </div>
+        <div class="build">
+          <button type="button" class="button primary" id="build-button" disabled>Modell bauen</button>
+          <p class="muted small" id="build-info" role="status">Bitte zuerst einen Entwurf anlegen.</p>
+        </div>
       </section>
 
       <section class="panel viewer-panel" aria-labelledby="viewer-title">
@@ -56,6 +60,23 @@
         <div class="viewer-specs" id="viewer-specs" aria-live="polite"><div><span>Entwurf</span><strong id="spec-id">–</strong></div><div><span>Validierung</span><strong id="spec-complete">–</strong></div></div>
       </section>
     </div>
+
+    <section class="panel result-panel" id="result" aria-labelledby="result-title" hidden>
+      <h2 id="result-title">Gebautes Modell</h2>
+      <div id="result-hints" class="result-hints" hidden>
+        <h3>Hinweise zum Modell</h3>
+        <ul id="result-hint-list"></ul>
+      </div>
+      <h3>Stückliste</h3>
+      <div class="table-frame">
+        <table class="bom">
+          <thead><tr><th scope="col">Bauteil</th><th scope="col">Querschnitt (mm)</th><th scope="col">Länge (mm)</th><th scope="col">Anzahl</th><th scope="col">Volumen (m³)</th></tr></thead>
+          <tbody id="bom-rows"></tbody>
+        </table>
+      </div>
+      <h3>Dateien herunterladen</h3>
+      <div class="actions" id="downloads"></div>
+    </section>
     <footer>TimberTalk CAD · Studienprojekt der TU Berlin · Kein Tragfähigkeitsnachweis</footer>
   </main>
 </body>

@@ -18,6 +18,8 @@ NUMERIC_OPERATORS = ("gte", "lt_node")
 
 CONDITION_FIELDS = ("visible_if", "required_if", "confirm_if")
 ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
+# Ganze Zahl als Text: nur Ziffern. "3.000" könnte 3 oder 3000 heißen und wird deshalb abgelehnt.
+INTEGER_TEXT = re.compile(r"[+-]?[0-9]+")
 
 
 class TemplateError(ValueError):
@@ -31,7 +33,8 @@ def coerce_value(node_type: str, raw) -> int | Decimal | str:
     """Wandelt eine Antwort in den Typ des Knotens um. ValueError, wenn das nicht geht.
 
     integer → int, number → Decimal (nie float), single_choice → str.
-    Zahlen dürfen auch als Text kommen ("3200", "5,5").
+    Zahlen dürfen auch als Text kommen ("3200", "5,5"). Bei integer darf der
+    Text weder Punkt noch Komma enthalten; die JSON-Zahl 3200.0 ist gültig.
     """
     if node_type == "single_choice":
         if not isinstance(raw, str):
@@ -46,6 +49,8 @@ def coerce_value(node_type: str, raw) -> int | Decimal | str:
     elif isinstance(raw, Decimal):
         number = raw
     elif isinstance(raw, str):
+        if node_type == "integer" and not INTEGER_TEXT.fullmatch(raw.strip()):
+            raise ValueError("keine ganze Zahl")
         try:
             number = Decimal(raw.strip().replace(",", "."))
         except InvalidOperation as error:

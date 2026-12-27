@@ -1,6 +1,6 @@
 # Schnittstellen Modul B
 
-Stand: job_version 1, template_revision `0.1.0-draft.6`. Abschnitt 3 (GET /templates, /designs, PUT answers) ist mit B01 gebaut. GET …/bom und …/files/{art} gibt es als Platzhalter, die nur den Fall „noch nicht gebaut“ beantworten. Der Rest ist Vertrag für B02/B03.
+Stand: job_version 1, template_revision `0.1.0-draft.7`. Alles hier Beschriebene ist gebaut: Fragebogen, Entwürfe und Antworten mit B01, Bau, Stückliste und Downloads mit B02, GLB mit B03.
 
 ```
 Frontend ──HTTP /api/cad──▶ Backend ──job.json──▶ freecadcmd (cad/) ──result.json──▶ Backend
@@ -59,7 +59,7 @@ Regeln für `params`:
   "job_version": 1,
   "design_id": 41,
   "template": "carport",
-  "template_revision": "0.1.0-draft.6",
+  "template_revision": "0.1.0-draft.7",
   "params": { "stellplaetze": 1, "lichte_breite": 3200, "lichte_tiefe": 5000, "lichte_hoehe": 2500,
               "dachwinkel": 5, "pfosten": 140, "traeger_tiefe": 140, "traeger_hoehe": 220,
               "dach_ueberstand": 250, "dach_dicke": 70, "sparren_breite": 80, "sparren_hoehe": 160,
@@ -97,6 +97,18 @@ Stücklistenzeile (`bom[]`), gleiche Bauteile (Bauteil, Querschnitt, Länge) sin
 | `anzahl` | int | `2` |
 | `volumen_m3` | str | `"0.214368"` – Summe der Zeile aus `Shape.Volume`, 6 Nachkommastellen, Punkt als Trenner. Das Backend liest es als `Decimal`. |
 
+Zu `kennwerte`: `gesamthoehe_mm` (int) ist der höchste Punkt aller Bauteile über dem Boden, kaufmännisch gerundet (3428 bei 1 Stellplatz / 5°, 5506 bei 2 Stellplätzen / 25°). `null`, wenn das Modell keine Bauteile hat (dann ist `ok` immer `false`). Der Wert ist neu und optional, `job_version` bleibt `1`; ältere `result.json` ohne ihn bleiben lesbar.
+
+Drei Prüfungen in `checks` ergänzt **das Backend** nach einem erfolgreichen Bau, bevor es `result.json` im Entwurfsordner speichert. Das CAD-Skript kennt die Grenzen nicht.
+
+| `id` | verglichen wird | mit der Antwort |
+|---|---|---|
+| `aussenbreite_im_rahmen` | `dachbreite_mm` | `outer_max_width` |
+| `aussentiefe_im_rahmen` | `dachtiefe_nenn_mm` | `outer_max_depth` |
+| `gesamthoehe_im_rahmen` | `gesamthoehe_mm` | `outer_max_height` |
+
+Einen Eintrag gibt es nur, wenn die Grenze eine zählende Antwort hat. Genau gleich groß ist erlaubt (`ok: true`). Zu groß ist ein Hinweis (`ok: false`, z. B. „Der Carport ist 5506 mm hoch, erlaubt sind höchstens 3000 mm.“), der Bau bleibt gültig.
+
 Fehlercodes in `errors[].code`:
 
 | Code | Wann |
@@ -133,7 +145,7 @@ Die Bedingungen `visible_if`, `required_if`, `confirm_if` und die `plausibility_
 - Eine Antwort **zählt**, wenn ihr Knoten sichtbar ist, der Wert gültig ist und sie, falls `confirm_if` zutrifft, bestätigt ist. Nur zählende Antworten gehen in Bedingungen und Plausibilitätsregeln ein. Fehlt ein Wert, ist eine Bedingung nicht erfüllt.
 - **Unsichtbare Knoten**: Antworten bleiben gespeichert, zählen aber nicht und erzeugen die Warnung `hidden_answer_ignored` (auch bei ungültigem Wert kein Fehler).
 - **Standardwerte** gefragter Knoten sind nur Vorschläge (`defaults_policy: propose_only`); sie zählen erst, wenn das Frontend sie als Antwort mitschickt. Nicht gefragte Knoten (`asked: false`) bekommen beim Anlegen des Entwurfs ihren Standardwert mit Quelle „Standard“ und stehen in `fixed_values`.
-- **Typen**: `integer` → ganze Zahl (auch `3200.0` oder `"3200"`, nicht `3200.5`); `number` → Dezimalzahl, intern `Decimal` (auch `"5,5"`); `single_choice` → einer der `value` der Optionen. `true`/`false` sind keine Zahlen.
+- **Typen**: `integer` → ganze Zahl: als JSON-Zahl `3200` oder `3200.0` (nicht `3200.5`), als Text nur Ziffern mit optionalem Vorzeichen (`"3200"`). Text mit Punkt oder Komma (`"3.000"`, `"3200.0"`) ergibt `wrong_type`; `number` → Dezimalzahl, intern `Decimal` (auch `"5,5"`); `single_choice` → einer der `value` der Optionen. `true`/`false` sind keine Zahlen.
 - **Grenzen** `minimum`/`maximum` gelten einschließlich; `null` = keine Grenze.
 - **Operatoren** in Bedingungen: `all` (alle Teile erfüllt), `eq` (gleich `value`), `gte` (größer oder gleich `value`, nur Zahlen), `lt_node` (kleiner als der Wert von `other_node`, nur Zahlen). Andere Operatoren lehnt das Laden der YAML ab.
 - `depends_on` wird nur gespeichert, nicht ausgewertet; Sichtbarkeit steuert allein `visible_if`.
@@ -147,7 +159,7 @@ Fragebogen der aktuellen Revision: nur gefragte Knoten, ohne Bedingungen und ohn
 
 ```json
 200
-{ "template_id": "carport", "template_revision": "0.1.0-draft.6", "status": "draft_not_accepted",
+{ "template_id": "carport", "template_revision": "0.1.0-draft.7", "status": "draft_not_accepted",
   "title": "Carport – Bedarf und Geometrie", "locale": "de-DE", "length_unit": "mm", "notice_de": "Dieser Entwurf dient …",
   "nodes": [ { "id": "parking_spaces", "order": 20, "question_de": "Wie viele Stellplätze werden benötigt?",
                "type": "integer", "unit": "count", "bounds": {"minimum": 1, "maximum": null},
@@ -159,7 +171,7 @@ Legt einen Entwurf zur aktuellen Revision an. Antwort wie bei GET /designs/{id}.
 ```json
 → { "template_id": "carport" }
 201
-{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.6", "status": "draft",
+{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.7", "status": "draft",
   "created_at": "2026-12-01T09:00:00+00:00", "updated_at": "2026-12-01T09:00:00+00:00",
   "answers": {}, "confirmations": [],
   "fixed_values": { "roof_thickness": 70, "rafter_width": 80, "rafter_height": 160, "rafter_spacing_max": 650,
@@ -174,14 +186,20 @@ Legt einen Entwurf zur aktuellen Revision an. Antwort wie bei GET /designs/{id}.
 Wie POST, mit den gespeicherten Antworten und dem Prüfergebnis. Ungültig gespeicherte Werte kommen als Text zurück (z. B. `"breit"`), gültige im Typ des Knotens. Ein Entwurf wird immer gegen den Baum **seiner** `template_revision` geprüft.
 ```json
 200
-{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.6", "status": "draft",
+{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.7", "status": "draft",
   "created_at": "…", "updated_at": "…",
   "answers": { "parking_spaces": 1, "inner_width": 3200, "roof_pitch": 5, "…": "…" }, "confirmations": [],
   "fixed_values": { "roof_thickness": 70, "…": "…" },
   "visible_nodes": ["…"], "errors": [], "warnings": [], "complete": true,
   "build": null }
 ```
-`status`: `draft` oder `confirmed` (Bestätigen kommt mit einem späteren Feature). `build` ist bis B02 immer `null`; ab B02: `{ "status": "ok" | "failed", "built_at": "…", "files": ["fcstd", "csv", "pdf", "glb"], "errors": [] }`.
+`status`: `draft` oder `confirmed` (Bestätigen kommt mit einem späteren Feature). `build` ist `null`, solange der aktuelle Antwortstand nicht gebaut ist (auch nach geänderten Antworten), sonst:
+```json
+{ "status": "ok", "built_at": "2026-12-27T16:00:00+00:00", "files": ["fcstd", "csv", "pdf", "glb"], "errors": [],
+  "kennwerte": { "dachbreite_mm": 3980, "gesamthoehe_mm": 3428, "…": "…" },
+  "checks": [ { "id": "gesamthoehe_im_rahmen", "ok": false, "meldung": "Der Carport ist 3428 mm hoch, erlaubt sind höchstens 3000 mm." } ] }
+```
+Nach einem gescheiterten Bau ist `status` `"failed"`, `files` leer und `errors` gefüllt; `kennwerte` und `checks` fehlen dann.
 
 ### PUT /designs/{id}/answers
 Ersetzt **alle** Antworten des Nutzers (nicht gesendete werden gelöscht). `null` als Wert = keine Antwort. `confirmations` listet Knoten, deren **mitgesendeten** Wert der Nutzer ausdrücklich bestätigt (`confirm_if`); ändert sich der Wert, muss das Frontend die Bestätigung neu einholen.
@@ -212,7 +230,7 @@ Baut synchron (Zeitlimit siehe offener Punkt 5). Voraussetzung: `complete` und k
 → (kein Inhalt)
 200
 { "ok": true, "files": ["fcstd", "csv", "pdf", "glb"],
-  "kennwerte": { "dachbreite_mm": 3980, "hoehe_hinterer_pfosten_mm": 2950, "anzahl_sparren": 7, "…": "…" },
+  "kennwerte": { "dachbreite_mm": 3980, "hoehe_hinterer_pfosten_mm": 2950, "gesamthoehe_mm": 3428, "anzahl_sparren": 7, "…": "…" },
   "checks": [ { "id": "kopfband_unter_lichter_hoehe", "ok": false, "meldung": "Die Kopfbänder reichen …" } ] }
 ```
 Fehler: `409` bei unvollständigen Antworten oder `cad_not_supported` (`errors` wie bei PUT), `422` wenn FreeCAD `ok: false` meldet (`errors` aus `result.json`, `node: null`), `504` bei `freecad_timeout`.
@@ -221,7 +239,7 @@ Auch ein gescheiterter GLB-Export (`export_failed`) macht den ganzen Bau ungült
 ### GET /designs/{id}/bom
 ```json
 200
-{ "design_id": 41, "template_revision": "0.1.0-draft.6",
+{ "design_id": 41, "template_revision": "0.1.0-draft.7",
   "rows": [ { "bauteil": "Pfosten", "material": "Holz", "querschnitt_mm": [140, 140],
               "laenge_mm": 2500, "anzahl": 2, "volumen_m3": "0.098000" }, … ],
   "volumen_holz_m3": "0.978975", "volumen_gesamt_m3": "2.595434" }
@@ -263,11 +281,11 @@ Unbekannte `art`: `404` `unknown_file_type`; noch nicht gebaut: `404` `not_built
 3. **Ohne Oberfläche nicht lauffähig**: `Gui.activeDocument()`, `ViewObject`, `QFileDialog` und `QMessageBox` gibt es in `freecadcmd` nicht. Der PDF-Export über `QPrinter`/`QTextDocument` braucht eine Qt-Anwendung – früh mit `freecadcmd` testen (Risiko für B02). Ebenso den GLB-Export ohne Oberfläche (B03): geprüft mit FreeCAD 1.1.4 – `Import.export` schreibt ein GLB in Metern mit Y nach oben, aber nur, wenn jedes Bauteil vorher trianguliert wurde (`Shape.tessellate`); sonst entsteht still ein GLB ohne Geometrie.
 4. **Speichern/Überschreiben**: Das Makro speichert die geöffnete Datei mit `doc.save()`. Im Bauskript immer `saveAs` nach `out_dir`, nie in die Vorlage.
 5. Bauteilnamen in der Stückliste mit Umlauten (`Querträger`), Dateinamen ohne Variantenzusatz (`stueckliste.csv`), da jeder Entwurf einen eigenen Ordner hat.
-6. Die Gesamthöhe wird nicht ausgegeben. Für die Grenze `outer_max_height` wäre ein Kennwert `gesamthoehe_mm` (höchster Punkt der Dachplatte) nötig – Vorschlag, siehe offene Punkte.
+6. **Entschieden (27.12.2026):** Der Kennwert `gesamthoehe_mm` (höchster Punkt aller Bauteile) gehört zum Vertrag; `cad/read_bom.py` liest ihn aus dem gebauten Modell (Abschnitt 2).
 
 ## 6. Offene Punkte
 
-Nicht entschieden. Bis zur Entscheidung gelten die Beispiele wie oben.
+Nicht entschieden, wenn nicht anders vermerkt. Bis zur Entscheidung gelten die Beispiele wie oben.
 
 1. **Pfosten quadratisch oder zwei Maße?** Die YAML fragt `post_section_width` und `post_section_depth`, das Modell kennt nur `pfosten`. Möglichkeiten: (a) ein Knoten `post_section` statt zwei, (b) Backend verlangt beide Werte gleich und meldet sonst einen Fehler, (c) CAD-Team führt `pfosten_breite`/`pfosten_tiefe` ein. Beide Knoten tragen vorläufig `cad_alias: pfosten`. **Bis zur Entscheidung** gilt: Sind beide Werte gleich, geht dieser Wert als `pfosten` in `job.json`. Sind sie verschieden, meldet das Backend die Warnung `cad_not_supported` an `post_section_depth` (allgemeine Regel für gemeinsame `cad_alias`, siehe Regeln der Prüfung); ein Bau wird dann abgelehnt.
 2. **Bedeutung von „lichte Höhe“.** Das Modell misst bis Unterkante vorderer Querträger. Die Kopfbänder ragen an den Pfosten `kopfband_ausladung` = 550 mm darunter (Beispiel: 1950 mm), hinten liegt der Träger höher. Die Frage in der YAML fragt aber nach der „niedrigsten Stelle“. Entscheiden: Frage anpassen oder Modell anpassen (z. B. `lichte_hoehe` bis Unterkante Kopfband). Bis dahin meldet der Check `kopfband_unter_lichter_hoehe` den Unterschied.
@@ -275,6 +293,6 @@ Nicht entschieden. Bis zur Entscheidung gelten die Beispiele wie oben.
 4. **Stellplätze ≠ 1/2, Flachdach als 0°-Pultdach?** `cad_supported_values: [1, 2]` und `cad_supported: false` sind neue Felder (Vorschlag). Geometrisch baut das Makro auch 0° – ob ein Flachdach als Pultdach mit 0° gebaut werden darf, ist fachlich offen.
 5. **Zeitlimit und synchroner Bau.** Vorschlag 120 s, Bau synchron. Falls ein Bau länger dauert, später Job mit Statusabfrage.
 6. **Vorgaben für nicht gefragte Werte.** `safety.defaults_policy: propose_only` sagt, Vorgaben sind nur Vorschläge. Die neuen Knoten mit `asked: false` übernehmen `default` ohne Rückfrage. Ist das so gewollt, oder sollen diese Werte für den Zimmerer sichtbar und änderbar sein?
-7. **Wo ist „vorne“?** Im Modell liegt vorne bei y = 0 (niedrige Seite). Der Hilfetext von `roof_fall_direction` verweist auf eine noch festzulegende Modellansicht. Ist vorne die Einfahrt?
+7. **Wo ist „vorne“?** Im Modell liegt vorne bei y = 0 (niedrige Seite). Der Hilfetext von `roof_fall_direction` nennt vorne seit draft.7 „die niedrige Seite des Carports“. Offen bleibt: Ist vorne die Einfahrt?
 8. **Grenzen (`bounds`).** Bleiben `representation_only`, bis das CAD-Team in Woche 3 misst. Das Makro selbst verlangt bereits Breite und Tiefe > 2 × Pfosten.
-9. **Kennwerte für Grenzen.** Für die Prüfung von `outer_max_width/depth/height` braucht das Backend `dachbreite_mm`, `dachtiefe_nenn_mm` und eine Gesamthöhe (noch nicht im Makro). Prüfung vor oder nach dem Bau?
+9. **Kennwerte für Grenzen – entschieden (27.12.2026).** Das Backend prüft `outer_max_width/depth/height` **nach** dem Bau gegen `dachbreite_mm`, `dachtiefe_nenn_mm` und `gesamthoehe_mm`. Überschreitungen sind ein Hinweis in `checks`, kein Abbruch (Abschnitt 2).

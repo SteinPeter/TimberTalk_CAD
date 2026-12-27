@@ -29,22 +29,22 @@ def quantity(value):
     return SimpleNamespace(Value=value)
 
 
-def shape(volume, z_min=0.0, solids=1, valid=True):
+def shape(volume, z_min=0.0, z_max=0.0, solids=1, valid=True):
     return SimpleNamespace(
         Volume=volume,
         Solids=[object()] * solids,
-        BoundBox=SimpleNamespace(ZMin=z_min),
+        BoundBox=SimpleNamespace(ZMin=z_min, ZMax=z_max),
         isNull=lambda: False,
         isValid=lambda: valid,
     )
 
 
-def box(name, length, width, height, z_min=0.0, volume=None):
+def box(name, length, width, height, z_min=0.0, volume=None, z_max=0.0):
     """Nachgebauter Part::Box mit Shape.Volume = Länge × Breite × Höhe (wenn nicht anders angegeben)."""
     return SimpleNamespace(
         Name=name, Label=name, TypeId="Part::Box",
         Length=quantity(length), Width=quantity(width), Height=quantity(height),
-        Shape=shape(length * width * height if volume is None else volume, z_min),
+        Shape=shape(length * width * height if volume is None else volume, z_min, z_max),
     )
 
 
@@ -69,7 +69,7 @@ def make_doc(extra_objects=(), **group_overrides):
         "TraegerGruppe": [box("TraegerVorne", 3480, 140, 220), box("TraegerHinten", 3480, 140, 220)],
         "KopfbandGruppe": [box("Kopfband{}".format(i), BRACE, 100, 100, z_min=1950.0) for i in range(4)],
         "SparrenGruppe": [box("Sparren{:02d}".format(i + 1), 80, RAFTER, 160) for i in range(7)],
-        "DachGruppe": [box("Dachplatte", 3980, RAFTER, 70)],
+        "DachGruppe": [box("Dachplatte", 3980, RAFTER, 70, z_max=3428.0)],
     }
     groups.update(group_overrides)
     objects = [sheet()]
@@ -133,6 +133,22 @@ def test_kennwerte_match_example():
     assert kennwerte == EXAMPLE["kennwerte"]
 
 
+def test_total_height_is_highest_point_of_all_parts():
+    doc = make_doc(PfostenGruppe=[box("Pfosten{}".format(i), 140, 140, 2500, z_max=3500.5) for i in range(4)])
+
+    _, kennwerte, _, _ = read_bom.read_bom(doc, PARAMS, 7)
+
+    assert kennwerte["gesamthoehe_mm"] == 3501
+
+
+def test_total_height_without_parts_is_none():
+    empty = {name: [] for name, _, _ in read_bom.GROUPS}
+
+    _, kennwerte, _, _ = read_bom.read_bom(make_doc(**empty), PARAMS, 7)
+
+    assert kennwerte["gesamthoehe_mm"] is None
+
+
 def test_checks_match_example():
     _, _, checks, _ = read_bom.read_bom(make_doc(), PARAMS, 7)
 
@@ -191,9 +207,11 @@ def test_missing_group_is_mismatch():
     by_name = {obj.Name: obj for obj in doc.Objects}
     doc.getObject = by_name.get
 
-    _, _, _, errors = read_bom.read_bom(doc, PARAMS, 7)
+    # Kein Absturz bei gesamthoehe_mm, sondern bom_mismatch.
+    _, kennwerte, _, errors = read_bom.read_bom(doc, PARAMS, 7)
 
     assert any("DachGruppe fehlt" in e["meldung"] for e in errors)
+    assert type(kennwerte["gesamthoehe_mm"]) is int
 
 
 def test_wrong_volume_is_mismatch():

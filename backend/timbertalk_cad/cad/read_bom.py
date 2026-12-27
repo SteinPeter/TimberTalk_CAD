@@ -71,8 +71,8 @@ def read_parts(doc):
     """Alle Bauteile aus den Gruppen lesen. Ergebnis: (Bauteile, Probleme).
 
     Ein Bauteil ist ein dict mit bauteil, material, q1/q2/length (mm, float), volume_mm3
-    (Decimal), expected_mm3 (aus den Box-Maßen), z_min (mm). Probleme sind deutsche Sätze;
-    jedes führt zu `bom_mismatch`.
+    (Decimal), expected_mm3 (aus den Box-Maßen), z_min und z_max (tiefster und höchster
+    Punkt über dem Boden, mm). Probleme sind deutsche Sätze; jedes führt zu `bom_mismatch`.
     """
     problems = []
     membership = {}
@@ -118,6 +118,7 @@ def read_parts(doc):
                 "volume_mm3": Decimal(repr(float(shape.Volume))),
                 "expected_mm3": q1 * q2 * length,
                 "z_min": float(shape.BoundBox.ZMin),
+                "z_max": float(shape.BoundBox.ZMax),
             })
         # AP-2.3: Die Solids des Containers müssen genau die seiner Mitglieder sein.
         group_shape = _shape(group)
@@ -223,10 +224,11 @@ def _sheet_mm(doc, alias):
 def read_kennwerte(doc, parts):
     """Kennwerte des gebauten Modells (Beispiel: result_ok_1_stellplatz.json).
 
-    Maße aus den Formeln der Modelltabelle, Anzahlen und Unterkante Kopfband aus den
-    Bauteilen, Volumen als Summe aus Shape.Volume.
+    Maße aus den Formeln der Modelltabelle, Anzahlen, Unterkante Kopfband und Gesamthöhe
+    (höchster Punkt aller Bauteile) aus den Bauteilen, Volumen als Summe aus Shape.Volume.
     """
     braces = [part["z_min"] for part in parts if part["bauteil"] == "Kopfband"]
+    tops = [part["z_max"] for part in parts]
     wood = sum((part["volume_mm3"] for part in parts if part["material"] == WOOD), Decimal(0))
     total = sum((part["volume_mm3"] for part in parts), Decimal(0))
     return {
@@ -236,6 +238,7 @@ def read_kennwerte(doc, parts):
         "dachtiefe_nenn_mm": _sheet_mm(doc, "dachtiefe_nenn"),
         "lichte_breite_pro_platz_mm": _sheet_mm(doc, "lichte_breite_pro_platz"),
         "hoehe_hinterer_pfosten_mm": _sheet_mm(doc, "hoehe_hinterer_pfosten"),
+        "gesamthoehe_mm": round_mm(max(tops)) if tops else None,
         "anzahl_pfosten": _count(parts, "Pfosten"),
         "anzahl_sparren": _count(parts, "Sparren"),
         "unterkante_kopfband_mm": round_mm(min(braces)) if braces else None,

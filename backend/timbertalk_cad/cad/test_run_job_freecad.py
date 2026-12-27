@@ -175,6 +175,16 @@ def test_one_space_result_matches_example(tmp_path):
 
 
 @pytest.mark.freecad
+@pytest.mark.parametrize("name, height", [
+    ("job_1_stellplatz_5grad.json", 3428), ("job_2_stellplaetze_25grad.json", 5506),
+])
+def test_total_height(tmp_path, name, height):
+    result = run_freecad(tmp_path, name, with_glb=False)
+
+    assert result["kennwerte"]["gesamthoehe_mm"] == height
+
+
+@pytest.mark.freecad
 def test_one_space_brace_bottom_matches_example(tmp_path):
     example = json.loads((EXAMPLES / "result_ok_1_stellplatz.json").read_text(encoding="utf-8"))
 

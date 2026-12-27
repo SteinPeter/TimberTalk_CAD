@@ -226,12 +226,39 @@ def load_build(design: CadDesign) -> dict | None:
 
 
 def build_summary(result: dict) -> dict:
-    return {
+    summary = {
         "status": "ok" if result["ok"] else "failed",
         "built_at": result["built_at"],
         "files": list(result["files"]) if result["ok"] else [],
         "errors": [problem(None, error["code"], error["meldung"]) for error in result["errors"]],
     }
+    if result["ok"]:
+        summary["kennwerte"] = result["kennwerte"]
+        summary["checks"] = result["checks"]
+    return summary
+
+
+# Begrenzte Außenmaße: (Antwort mit der Grenze, Kennwert des Modells, id der Prüfung, Wort in der Meldung).
+OUTER_LIMITS = (
+    ("outer_max_width", "dachbreite_mm", "aussenbreite_im_rahmen", "breit"),
+    ("outer_max_depth", "dachtiefe_nenn_mm", "aussentiefe_im_rahmen", "tief"),
+    ("outer_max_height", "gesamthoehe_mm", "gesamthoehe_im_rahmen", "hoch"),
+)
+
+
+def outer_limit_checks(answers: dict, kennwerte: dict) -> list[dict]:
+    """Vergleicht das gebaute Modell mit den erlaubten Außenmaßen. Nur Hinweise, kein Abbruch.
+
+    answers enthält nur zählende (sichtbare) Antworten. Ohne Grenze kein Eintrag; gleich groß ist erlaubt.
+    """
+    checks = []
+    for node_id, key, check_id, word in OUTER_LIMITS:
+        limit, actual = answers.get(node_id), kennwerte.get(key)
+        if limit is None or actual is None:
+            continue
+        meldung = f"Der Carport ist {actual} mm {word}, erlaubt sind höchstens {limit} mm."
+        checks.append({"id": check_id, "ok": actual <= limit, "meldung": meldung})
+    return checks
 
 
 def build_design(session: Session, design: CadDesign) -> tuple[int, dict]:
@@ -256,6 +283,8 @@ def build_design(session: Session, design: CadDesign) -> tuple[int, dict]:
     # SQLite-Lesetransaktion vor dem separaten FreeCAD-Prozess beenden.
     session.rollback()
     result = adapter.run_job(job)
+    if result["ok"]:
+        result["checks"] = result["checks"] + outer_limit_checks(answers, result["kennwerte"])
     result["built_at"] = now().isoformat()
     directory.mkdir(parents=True, exist_ok=True)
     run_job.write_result(directory, result)
