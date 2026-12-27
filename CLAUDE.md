@@ -14,6 +14,7 @@ Modul B (LLM-CAD) lässt eine KI die Fragen eines Entscheidungsbaums aus der Dat
 - Maße in Millimeter als ganze Zahl (`int`).
 - Eigene Tabellen von Team B tragen die Vorsilbe `cad_`. Tabellen von Team A werden nur gelesen.
 - Bezeichner auf Englisch, Kommentare und Doku auf Deutsch.
+- Das Aussehen der Oberfläche folgt Team A (`docs/features/oberflaeche-wie-team-a.md`). Farben stehen nur als Variablen oben in `frontend/styles.css`.
 - Funktionen statt Klassen, wo es geht. Keine versteckte Magie (keine Events, keine eigenen Dekoratoren).
 
 ## Ziel-Ordnerstruktur (Ordner erst mit ihrem Feature anlegen)

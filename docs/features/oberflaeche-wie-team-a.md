@@ -74,14 +74,16 @@ Der Dunkelmodus folgt dem Gerät (`prefers-color-scheme`), `<meta name="color-sc
 ---
 
 ## Abnahme
-- [ ] Seite neben den Zielbildern verglichen, in hell und dunkel.
-- [ ] Im Browser durchgespielt: neuer Entwurf, beide Demos, Fehler am Feld (`5.000`), Breite bestätigen, Bauen, Hinweise, Stückliste, vier Downloads, Neuladen mit `?entwurf=<id>`.
-- [ ] Demo-Modell und gebautes Modell sind in hell und dunkel gut zu erkennen.
-- [ ] Bei 1400, 768, 375 und 320 px kein waagerechtes Scrollen, alles mit der Tastatur erreichbar.
-- [ ] Text hat überall mindestens 4,5:1 Kontrast.
-- [ ] `git diff main -- frontend/app.js` zeigt nur Texte oder Klassennamen, keine Logik.
-- [ ] `uv run pytest` ist grün, ohne geänderte Tests.
-- [ ] Screenshots vorher und nachher sind angesehen. Was nicht geprüft werden konnte, steht offen im Bericht.
+- [x] Seite neben den Zielbildern verglichen, in hell und dunkel.
+- [x] Im Browser durchgespielt: neuer Entwurf, beide Demos, Fehler am Feld (`5.000`), Breite bestätigen, Bauen, Hinweise, Stückliste, vier Downloads, Neuladen mit `?entwurf=<id>`.
+- [x] Demo-Modell und gebautes Modell sind in hell und dunkel gut zu erkennen.
+- [x] Bei 1400, 768, 375 und 320 px kein waagerechtes Scrollen, alles mit der Tastatur erreichbar.
+- [x] Text hat überall mindestens 4,5:1 Kontrast.
+- [x] `git diff main -- frontend/app.js` zeigt nur Texte oder Klassennamen, keine Logik.
+- [x] `uv run pytest` ist grün, ohne geänderte Tests.
+- [x] Screenshots vorher und nachher sind angesehen. Was nicht geprüft werden konnte, steht offen im Bericht.
+
+Haken gesetzt am 27.12.2026 (`feature/design-team-a`, Linux, Firefox 161 ohne Fenster, FreeCAD 1.1.4 als Snap). Nicht geprüft: Chrome, Safari, echtes Handy, Bildschirmleser. Der Skill `apple-design` war nicht installiert.
 
 ## Nicht dabei
 Das technische Zusammenfügen mit Team A. Weil Farben und Namen der Variablen gleich sind, passt das Aussehen dann schon. Wie der CAD-Teil dort eingebaut wird, ist ein eigener Schritt.
