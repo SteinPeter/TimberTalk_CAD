@@ -13,10 +13,20 @@
     errors: [],
     warnings: [],
     complete: false,
+    build: null, // Bau des gespeicherten Antwortstands (build aus GET /designs/{id})
+    bom: null,
+    building: false,
     working: false,
     objectUrl: null,
     modelToken: 0,
   };
+
+  const DOWNLOADS = [
+    ["pdf", "Stückliste (PDF)"],
+    ["csv", "Stückliste (CSV für Excel)"],
+    ["fcstd", "CAD-Datei (FreeCAD)"],
+    ["glb", "3D-Modell (GLB)"],
+  ];
 
   const DEMO_COMMON = {
     intended_use: "vehicle_parking",
@@ -47,6 +57,7 @@
     for (const id of ["create-button", "demo-one-button", "demo-two-button", "save-button", "refresh-model-button"]) {
       $(id).disabled = value || (id === "save-button" && state.designId == null);
     }
+    renderBuildButton();
   }
 
   async function request(url, options = {}) {
@@ -61,6 +72,7 @@
         payload?.detail?.map?.((e) => e.msg).join(" · ") ||
         `Serverfehler ${response.status}`;
       const error = new Error(message);
+      error.status = response.status;
       throw error;
     }
     return payload;
@@ -192,6 +204,80 @@
     }
   }
 
+  // Grund, warum gerade nicht gebaut werden kann, sonst null.
+  function buildBlocker() {
+    if (state.designId == null) return "Bitte zuerst einen Entwurf anlegen.";
+    if (!state.complete) return "Bitte erst alle Fragen beantworten und speichern.";
+    const unsupported = state.warnings.filter((warning) => warning.code === "cad_not_supported");
+    return unsupported.length ? unsupported.map((warning) => warning.meldung).join(" ") : null;
+  }
+
+  function renderBuildButton() {
+    const blocker = buildBlocker();
+    $("build-button").disabled = state.working || blocker != null;
+    $("build-info").textContent = state.building
+      ? "Modell wird gebaut … Das kann bis zu zwei Minuten dauern."
+      : blocker || "Die Antworten werden vor dem Bau gespeichert.";
+  }
+
+  function renderResult() {
+    const built = state.build?.status === "ok" && state.bom != null;
+    $("result").hidden = !built;
+    const hints = built ? state.build.checks.filter((check) => check.ok === false) : [];
+    $("result-hints").hidden = !hints.length;
+    $("result-hint-list").replaceChildren(...hints.map((check) => createElement("li", "", check.meldung)));
+    $("bom-rows").replaceChildren(...(built ? state.bom.rows : []).map((row) => {
+      const line = createElement("tr");
+      const cells = [row.bauteil, row.querschnitt_mm.join(" × "), row.laenge_mm, row.anzahl, row.volumen_m3.replace(".", ",")];
+      line.append(...cells.map((cell) => createElement("td", "", String(cell))));
+      return line;
+    }));
+    const kinds = built ? DOWNLOADS.filter(([kind]) => state.build.files.includes(kind)) : [];
+    $("downloads").replaceChildren(...kinds.map(([kind, caption]) => {
+      const link = createElement("a", "button secondary", caption);
+      // Zeitpunkt des Baus in der Adresse: Der Browser liefert nie die Datei eines alten Baus aus dem Cache.
+      link.href = `${API}/designs/${state.designId}/files/${kind}?gebaut=${encodeURIComponent(state.build.built_at)}`;
+      link.download = "";
+      return link;
+    }));
+  }
+
+  // Bau, Stückliste und 3D-Modell zum gespeicherten Antwortstand holen.
+  // Ob ein Bau noch dazu passt, entscheidet allein das Backend.
+  async function loadResult() {
+    state.build = null;
+    state.bom = null;
+    renderResult();
+    state.build = (await request(`${API}/designs/${state.designId}`)).build;
+    if (state.build?.status === "ok") state.bom = await request(`${API}/designs/${state.designId}/bom`);
+    renderResult();
+    await loadModel();
+  }
+
+  async function buildModel() {
+    await saveAnswers(); // Gebaut wird immer der gespeicherte Stand.
+    const blocker = buildBlocker();
+    if (blocker) {
+      setNotice(`Das Modell wurde nicht gebaut. ${blocker}`, true);
+      return;
+    }
+    state.building = true;
+    state.build = null;
+    renderResult();
+    renderBuildButton();
+    try {
+      await request(`${API}/designs/${state.designId}/build`, { method: "POST" });
+    } catch (error) {
+      // Ein gescheiterter Bau ersetzt den alten: Anzeige auffrischen, aber die Meldung des Baus zeigen.
+      await loadResult().catch(() => {});
+      throw error;
+    } finally {
+      state.building = false;
+    }
+    await loadResult();
+    setNotice("Das Modell ist gebaut. Stückliste und Dateien stehen unter der 3D-Ansicht.");
+  }
+
   async function refreshHealth() {
     try {
       const health = await request(`${API}/health`);
@@ -215,15 +301,62 @@
       method: "POST",
       body: JSON.stringify({ template_id: "carport" }),
     });
+    showDesign(design);
+    $("save-status").textContent = `Entwurf #${state.designId} angelegt`;
+    showDemo();
+    return design;
+  }
+
+  function showDesign(design) {
     state.designId = design.id;
     state.answers = { ...(design.answers || {}) };
     state.confirmations = new Set(design.confirmations || []);
+    state.build = null;
+    state.bom = null;
     updateDesignState(design);
-    $("save-status").textContent = `Entwurf #${state.designId} angelegt`;
+    setAddress(design.id);
     renderFields();
     renderReview();
-    showDemo();
-    return design;
+    renderResult();
+  }
+
+  // Entwurfsnummer in der Adresse merken, damit Neuladen den Entwurf behält.
+  function setAddress(designId) {
+    const url = new URL(location.href);
+    if (designId == null) url.searchParams.delete("entwurf");
+    else url.searchParams.set("entwurf", designId);
+    history.replaceState(null, "", url);
+  }
+
+  async function restoreDesign() {
+    const wanted = new URLSearchParams(location.search).get("entwurf");
+    if (wanted == null) return;
+    if (!/^[0-9]+$/.test(wanted)) {
+      setAddress(null);
+      setNotice(`„${wanted}“ ist keine gültige Entwurfsnummer. Bitte einen neuen Entwurf anlegen.`, true);
+      return;
+    }
+    let design;
+    try {
+      design = await request(`${API}/designs/${wanted}`);
+    } catch (error) {
+      // Nur wenn es den Entwurf nicht gibt, die Nummer vergessen; sonst hilft erneutes Laden.
+      if (error.status === 404) setAddress(null);
+      setNotice(`Entwurf #${wanted} konnte nicht geladen werden: ${error.message}`, true);
+      return;
+    }
+    if (design.template_revision !== state.template.template_revision) {
+      setAddress(null);
+      setNotice(`Entwurf #${wanted} gehört zu einer anderen Fassung des Fragebogens (${design.template_revision}) und kann hier nicht mehr bearbeitet werden. Bitte einen neuen Entwurf anlegen.`, true);
+      return;
+    }
+    showDesign(design);
+    $("save-status").textContent = `Entwurf #${design.id} wiederhergestellt`;
+    try {
+      await loadResult();
+    } catch (error) {
+      setNotice(`Der Bau zu Entwurf #${design.id} konnte nicht geladen werden: ${error.message}`, true);
+    }
   }
 
   async function saveAnswers() {
@@ -237,7 +370,7 @@
     $("save-status").textContent = state.complete ? "Gespeichert · vollständig" : "Gespeichert · bitte Meldungen prüfen";
     renderFields();
     renderReview();
-    await loadModel();
+    await loadResult();
     return result;
   }
 
@@ -326,6 +459,7 @@
         setNotice(result.complete ? "Gespeichert: Alle Pflichtangaben sind vollständig." : "Gespeichert: Die markierten Angaben bitte prüfen.", false);
       });
     });
+    $("build-button").addEventListener("click", () => runAction(buildModel));
     $("refresh-model-button").addEventListener("click", () => runAction(loadModel));
     const viewer = $("carport-viewer");
     viewer.addEventListener("load", () => { $("viewer-error").hidden = true; });
@@ -349,12 +483,14 @@
     await refreshHealth();
     try {
       await loadTemplate();
-      busy(false);
     }
     catch (error) {
       setNotice(`Der Fragebogen konnte nicht geladen werden: ${error.message}. Prüfe, ob das Backend mit Datenbank gestartet ist.`, true);
       for (const id of ["create-button", "demo-one-button", "demo-two-button"]) $(id).disabled = true;
+      return;
     }
+    await restoreDesign();
+    busy(false);
   }
 
   init();
