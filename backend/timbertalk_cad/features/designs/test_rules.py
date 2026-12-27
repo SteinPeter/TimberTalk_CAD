@@ -131,6 +131,16 @@ def test_integer_rejects_non_integers(carport, value):
     assert codes(result["errors"]) == [("inner_width", "wrong_type")]
 
 
+@pytest.mark.parametrize("value", ["3.000", "3,000", "3200.0", "3e3", "3_000"])
+def test_integer_text_allows_only_digits(carport, value):
+    # "3.000" wurde früher unbemerkt zu 3 mm.
+    result = evaluate(carport, answered({**DEMO_ONE, "inner_clear_height": value}))
+
+    assert codes(result["errors"]) == [("inner_clear_height", "wrong_type")]
+    assert "ohne Punkt und Komma eingeben (in Millimeter)" in result["errors"][0]["meldung"]
+    assert result["complete"] is False
+
+
 @pytest.mark.parametrize("value", [3200, 3200.0, "3200", " 3200 "])
 def test_integer_accepts_whole_numbers(carport, value):
     assert evaluate(carport, answered({**DEMO_ONE, "inner_width": value}))["complete"] is True

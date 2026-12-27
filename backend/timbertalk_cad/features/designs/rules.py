@@ -55,7 +55,7 @@ def check_value(node: dict, raw) -> tuple[object, dict | None]:
         value = coerce_value(node["type"], raw)
     except ValueError:
         if node["type"] == "integer":
-            text = "Bitte eine ganze Zahl ohne Komma eingeben"
+            text = "Bitte eine ganze Zahl ohne Punkt und Komma eingeben"
         elif node["type"] == "number":
             text = "Bitte eine Zahl eingeben"
         else:
