@@ -15,7 +15,7 @@ Ablauf:
    körperlich unmöglich → nicht gültig) und HINWEIS (gültig, aber ungewöhnlich → Peter).
 5. --refine halbiert jedes Intervall zwischen gültig und ungültig bis zu dreimal.
 6. Ergebnis: records.json, scan.csv und grenzen.md im Messordner (data/scan/<Zeit>/),
-   mit --docs zusätzlich nach docs/messungen/.
+   mit --docs (nur bei der vollen Messung) zusätzlich nach docs/messungen/.
 
 Bewertet wird nur, was im gebauten Modell gemessen wurde – keine eigene Geometrierechnung.
 Ob Querschnitte, Spannweiten oder Stellplatzbreiten fachlich sinnvoll sind, prüft dieses
@@ -115,7 +115,7 @@ DEPENDS_ON = {
     "dachwinkel": "lichte_tiefe, lichte_hoehe (Gesamthöhe)",
     "pfosten": "lichte_breite, lichte_tiefe, traeger_tiefe",
     "traeger_tiefe": "pfosten, dach_ueberstand",
-    "traeger_hoehe": "sparren_breite (Auflager)",
+    "traeger_hoehe": "kopfband_staerke, sparren_breite (Auflager)",
     "dach_ueberstand": "traeger_tiefe, pfosten",
     "dach_dicke": "–",
     "sparren_breite": "sparren_abstand_max, Dachbreite",
@@ -123,7 +123,7 @@ DEPENDS_ON = {
     "sparren_abstand_max": "sparren_breite, Dachbreite (Laufzeit)",
     "kopfband_ausladung": "lichte_hoehe, lichte_breite, pfosten, stellplaetze",
     "kopfband_breite": "traeger_tiefe",
-    "kopfband_staerke": "kopfband_ausladung",
+    "kopfband_staerke": "traeger_hoehe",
 }
 
 TIMEOUT_S = 150             # etwas über dem Zeitlimit des Betriebs, um es messen zu können
@@ -288,6 +288,11 @@ def own_post(brace):
     return "Pfosten" + rest
 
 
+def own_beam(brace):
+    """Querträger, an dem ein Kopfband sitzt: KopfbandVorneMitteLinks → TraegerVorne."""
+    return "TraegerVorne" if brace.startswith("KopfbandVorne") else "TraegerHinten"
+
+
 def _x_overlap(a, b):
     return a[0] < b[1] and b[0] < a[1]
 
@@ -314,6 +319,14 @@ def geometry_findings(inspect, params):
                 found.add("sparren_schwebt")
             if D(repr(volume)) > SINK_SHARE * slab:
                 found.add("sparren_im_traeger")
+
+    # Das Kopfband endet im Modell oben im Querträger (Bauweise). Ragt es über dessen Oberkante hinaus,
+    # durchstößt es den Träger und reicht in die Ebene von Sparren und Dach.
+    for name, part in parts.items():
+        if part["group"] == "KopfbandGruppe":
+            beam = parts[own_beam(name)]
+            if part["bbox"][5] > beam["bbox"][5] + GAP_TOL_MM:
+                found.add("kopfband_ueber_traeger")
 
     roof = parts.get("Dachplatte")
     if roof:
@@ -350,7 +363,10 @@ def classify(record):
     bottom = (result.get("kennwerte") or {}).get("unterkante_kopfband_mm")
     if bottom is not None and bottom <= 0:
         geometry.append("kopfband_im_boden")
-    if inspect is not None:
+    if inspect is None:
+        if result.get("ok") is True:
+            errors.append("nicht_vermessen")  # ohne Messung keine Aussage, also nie gültig
+    else:
         if inspect.get("error"):
             errors.append("vermessung_fehlgeschlagen")
         else:
@@ -626,6 +642,19 @@ RELATIONS = (
                      "(hängt von pfosten ab).",
     },
     {
+        "id": "R5",
+        "beziehung": "kopfband_staerke / √2 ≤ traeger_hoehe (Toleranz 1 mm)",
+        "herleitung": "Das Kopfband liegt unter 45°; seine obere Ecke ragt kopfband_staerke / √2 über die Unterkante "
+                      "des Querträgers. Ist das mehr als traeger_hoehe, durchstößt es den Träger nach oben.",
+        "aliases": ("kopfband_staerke", "traeger_hoehe"),
+        "nur_gebaut": True,
+        # s / √2 > h + Toleranz, ohne Wurzel gerechnet
+        "vorhersage": lambda params: params["kopfband_staerke"] ** 2 > 2 * (params["traeger_hoehe"] + GAP_TOL_MM) ** 2,
+        "messung": lambda record: "kopfband_ueber_traeger" in classify(record)["geometrie"],
+        "umsetzung": "Mit der Vorgabe kopfband_staerke 100 mm erfüllt, solange traeger_hoehe ≥ 70 mm ist. Mit den "
+                     "heutigen Operatoren nicht ausdrückbar (Faktor √2).",
+    },
+    {
         "id": "B1",
         "beziehung": "0 ≤ dachwinkel ≤ 89,9",
         "herleitung": "Regel des Bauskripts (params_invalid). Innerhalb baut das Modell bei jedem gemessenen Winkel.",
@@ -677,7 +706,7 @@ PROPOSAL = {
     "dachwinkel": "B1: bounds passen; sinnvolle Neigung nur fachlich",
     "pfosten": "B4, R4; sonst nur fachlich",
     "traeger_tiefe": "nur fachlich",
-    "traeger_hoehe": "nur fachlich",
+    "traeger_hoehe": "R5; Obergrenze nur fachlich",
     "dach_ueberstand": "B2: bounds passen; Obergrenze nur fachlich",
     "dach_dicke": "nur fachlich",
     "sparren_breite": "R3 (asked: false, mit Vorgabe erfüllt)",
@@ -685,7 +714,7 @@ PROPOSAL = {
     "sparren_abstand_max": "R3 (asked: false, mit Vorgabe erfüllt)",
     "kopfband_ausladung": "R1, R2 (asked: false, Vorgabe 550)",
     "kopfband_breite": "nur fachlich",
-    "kopfband_staerke": "nur fachlich",
+    "kopfband_staerke": "R5",
 }
 
 
@@ -733,15 +762,19 @@ def relation_table(records, bases):
 
 
 def only_technical(records):
-    """Aliase, bei denen kein Lauf, der nur sie ändert, ungültig war: keine gemessene Grenze."""
-    return [alias for alias in GRID
-            if not any(set(record["changes"]) == {alias} and not classify(record)["gueltig"] for record in records)]
+    """Getestete Aliase, bei denen kein Lauf, der nur sie ändert, ungültig war: keine gemessene Grenze."""
+    found = []
+    for alias in GRID:
+        runs = [record for record in records if set(record["changes"]) == {alias}]
+        if runs and all(classify(record)["gueltig"] for record in runs):
+            found.append(alias)
+    return found
 
 
 def relations_section(records, bases):
     return "\n".join([
         "Die Grenzen aus der Tabelle oben sind Beziehungen zwischen Werten. Spalte „Formel = Messung“: in wie "
-        "vielen Läufen die Formel genau dann eine Grenze vorhersagt, wenn das gebaute Modell sie zeigt (R1–R3: "
+        "vielen Läufen die Formel genau dann eine Grenze vorhersagt, wenn das gebaute Modell sie zeigt (R1–R3, R5: "
         "gebaute Modelle; R4, B1–B4: alle Läufe, verglichen mit der Ablehnung params_invalid). Bewertet wurde nur das Modell; die Formeln erklären die Messung.",
         "",
         relation_table(records, bases),
@@ -985,13 +1018,15 @@ def refine_specs(records, bases):
 
 def process(specs, records, bases, scan_dir, workers):
     specs = unique(specs, (record["key"] for record in records))
-    if not specs:
+    if specs:
+        print("{} Läufe …".format(len(specs)), flush=True)
+        records = records + run_all(specs, bases, scan_dir, workers)
+        save_records(records, scan_dir)
+    # Auch Modelle aus einem früheren Aufruf, dessen Vermessung abgebrochen ist.
+    missing = sum(1 for record in records if record["fcstd"] and record["inspect"] is None)
+    if not missing:
         return records
-    print("{} Läufe …".format(len(specs)), flush=True)
-    new = run_all(specs, bases, scan_dir, workers)
-    records = records + new
-    save_records(records, scan_dir)
-    print("Vermessung von {} Modellen …".format(sum(1 for record in new if record["fcstd"])), flush=True)
+    print("Vermessung von {} Modellen …".format(missing), flush=True)
     inspect_models(records, scan_dir)
     save_records(records, scan_dir)
     return records
@@ -1015,8 +1050,11 @@ def main(argv=None):
     parser.add_argument("--only", action="append", choices=sorted(GRID), help="nur diese Aliase rastern")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--out", type=Path, help="Messordner (Standard: data/scan/<Zeit>); vorhandene Läufe werden übernommen")
-    parser.add_argument("--docs", action="store_true", help="grenzen.md und scan.csv nach docs/messungen/ schreiben")
+    parser.add_argument("--docs", action="store_true", help="grenzen.md und scan.csv nach docs/messungen/ schreiben (nur mit --zero --refine)")
     args = parser.parse_args(argv)
+    if args.docs and (args.pilot or args.only or not (args.zero and args.refine)):
+        parser.error("--docs ersetzt den Messbericht und geht nur mit der vollen Messung: "
+                     "--zero --refine --docs, ohne --pilot und --only.")
     # Windows-Konsole in GBK o. Ä.: Umlaute nicht abbrechen lassen (wie run_job.main).
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):

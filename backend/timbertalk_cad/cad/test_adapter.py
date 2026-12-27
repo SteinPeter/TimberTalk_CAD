@@ -11,15 +11,34 @@ from timbertalk_cad.cad import adapter
 EXAMPLES = Path(__file__).resolve().parents[3] / "docs" / "schnittstellen" / "beispiele"
 
 
-def test_timeout(monkeypatch, tmp_path):
+def test_timeout(monkeypatch, tmp_path, caplog):
     monkeypatch.setattr(adapter, "find_freecadcmd", lambda: Path("/fake/freecadcmd"))
 
     def timeout(*args, **kwargs):
-        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"])
+        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"], stderr=b"haengt beim Export")
 
     monkeypatch.setattr(subprocess, "run", timeout)
     result = adapter.run_job({"out_dir": str(tmp_path), "job_version": 1}, timeout_s=1)
     assert result["errors"][0]["code"] == "freecad_timeout"
+    assert "haengt beim Export" in caplog.text
+
+
+def test_missing_freecad_is_logged(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(adapter, "find_freecadcmd", lambda: None)
+    result = adapter.run_job({"out_dir": str(tmp_path)})
+    assert result["errors"][0]["code"] == "freecad_failed"
+    assert "TIMBERTALK_FREECADCMD" in caplog.text
+
+
+def test_crash_logs_exit_code_and_output(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(adapter, "find_freecadcmd", lambda: Path("/fake/freecadcmd"))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+        a[0], 139, stdout=b"", stderr="Absturz in Größe \xff".encode("latin-1")))
+    result = adapter.run_job({"out_dir": str(tmp_path)})
+    assert result["errors"][0]["code"] == "result_missing"
+    assert "Absturz" not in result["errors"][0]["meldung"]
+    assert "Exit-Code 139" in caplog.text
+    assert "Absturz in Gr" in caplog.text
 
 
 def test_start_failure_keeps_technical_detail_in_log(monkeypatch, tmp_path, caplog):
@@ -77,6 +96,7 @@ def test_preserves_snap_alias(monkeypatch, tmp_path):
 
     def start(command, **kwargs):
         assert Path(command[0]) == alias
+        return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(subprocess, "run", start)
     assert adapter.run_job({"out_dir": str(tmp_path)})["errors"][0]["code"] == "result_missing"

@@ -193,6 +193,47 @@ def test_failed_inspection_is_an_error():
     assert verdict["fehler"] == ["vermessung_fehlgeschlagen"]
 
 
+def test_built_but_unmeasured_model_is_not_valid():
+    verdict = scan.classify(make_record(inspect=None))
+    assert verdict["fehler"] == ["nicht_vermessen"]
+    assert not verdict["gueltig"]
+
+
+def test_resume_measures_models_left_over_from_an_aborted_run(monkeypatch, tmp_path):
+    record = {**make_record({"dach_dicke": 1}), "fcstd": "carport.FCStd"}
+    scan.save_records([record], tmp_path)
+
+    def measure(records, scan_dir):
+        for item in records:
+            item["inspect"] = model()
+
+    monkeypatch.setattr(scan, "inspect_models", measure)
+    spec = scan.make_spec("1SP_5grad", {"dach_dicke": 1}, "raster")
+    records = scan.process([spec], scan.load_records(tmp_path), BASES, tmp_path, 1)
+    assert len(records) == 1
+    assert scan.classify(records[0])["gueltig"]
+    assert scan.load_records(tmp_path)[0]["inspect"] == model()
+
+
+@pytest.mark.parametrize(("top", "expected"), [(100.5, []), (134.0, ["kopfband_ueber_traeger"])])
+def test_brace_through_the_top_of_its_beam(top, expected):
+    # Träger der Testmessung: Oberkante 100 mm.
+    parts = {"KopfbandHintenMitteLinks": {"group": "KopfbandGruppe", "bbox": bbox(0, 100, z1=top)}}
+    assert scan.classify(make_record(inspect=model(extra_parts=parts)))["geometrie"] == expected
+
+
+@pytest.mark.parametrize("args", [
+    ["--docs"], ["--docs", "--zero"], ["--pilot", "--zero", "--refine", "--docs"],
+    ["--only", "pfosten", "--zero", "--refine", "--docs"],
+])
+def test_docs_needs_the_full_scan(args, tmp_path, capsys):
+    with pytest.raises(SystemExit) as stop:
+        scan.main([*args, "--out", str(tmp_path / "scan")])
+    assert stop.value.code == 2
+    assert "vollen Messung" in capsys.readouterr().err
+    assert not (tmp_path / "scan").exists()
+
+
 # --- Auswertung --------------------------------------------------------------------------
 
 
@@ -332,6 +373,7 @@ def test_only_technical_lists_aliases_without_any_invalid_run():
     technical = scan.only_technical(records)
     assert "dach_dicke" in technical
     assert "pfosten" not in technical
+    assert "sparren_hoehe" not in technical  # gar nicht getestet
 
 
 def test_brace_hint_is_left_out_of_the_table_column():
