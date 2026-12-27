@@ -1,6 +1,6 @@
 # Schnittstellen Modul B
 
-Stand: job_version 1, template_revision `0.1.0-draft.6`. Abschnitt 3 (GET /templates, /designs, PUT answers) ist mit B01 gebaut. GET …/bom und …/files/{art} gibt es als Platzhalter, die nur den Fall „noch nicht gebaut“ beantworten. Der Rest ist Vertrag für B02/B03.
+Stand: job_version 1, template_revision `0.1.0-draft.7`. Abschnitt 3 (GET /templates, /designs, PUT answers) ist mit B01 gebaut. GET …/bom und …/files/{art} gibt es als Platzhalter, die nur den Fall „noch nicht gebaut“ beantworten. Der Rest ist Vertrag für B02/B03.
 
 ```
 Frontend ──HTTP /api/cad──▶ Backend ──job.json──▶ freecadcmd (cad/) ──result.json──▶ Backend
@@ -59,7 +59,7 @@ Regeln für `params`:
   "job_version": 1,
   "design_id": 41,
   "template": "carport",
-  "template_revision": "0.1.0-draft.6",
+  "template_revision": "0.1.0-draft.7",
   "params": { "stellplaetze": 1, "lichte_breite": 3200, "lichte_tiefe": 5000, "lichte_hoehe": 2500,
               "dachwinkel": 5, "pfosten": 140, "traeger_tiefe": 140, "traeger_hoehe": 220,
               "dach_ueberstand": 250, "dach_dicke": 70, "sparren_breite": 80, "sparren_hoehe": 160,
@@ -159,7 +159,7 @@ Fragebogen der aktuellen Revision: nur gefragte Knoten, ohne Bedingungen und ohn
 
 ```json
 200
-{ "template_id": "carport", "template_revision": "0.1.0-draft.6", "status": "draft_not_accepted",
+{ "template_id": "carport", "template_revision": "0.1.0-draft.7", "status": "draft_not_accepted",
   "title": "Carport – Bedarf und Geometrie", "locale": "de-DE", "length_unit": "mm", "notice_de": "Dieser Entwurf dient …",
   "nodes": [ { "id": "parking_spaces", "order": 20, "question_de": "Wie viele Stellplätze werden benötigt?",
                "type": "integer", "unit": "count", "bounds": {"minimum": 1, "maximum": null},
@@ -171,7 +171,7 @@ Legt einen Entwurf zur aktuellen Revision an. Antwort wie bei GET /designs/{id}.
 ```json
 → { "template_id": "carport" }
 201
-{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.6", "status": "draft",
+{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.7", "status": "draft",
   "created_at": "2026-12-01T09:00:00+00:00", "updated_at": "2026-12-01T09:00:00+00:00",
   "answers": {}, "confirmations": [],
   "fixed_values": { "roof_thickness": 70, "rafter_width": 80, "rafter_height": 160, "rafter_spacing_max": 650,
@@ -186,7 +186,7 @@ Legt einen Entwurf zur aktuellen Revision an. Antwort wie bei GET /designs/{id}.
 Wie POST, mit den gespeicherten Antworten und dem Prüfergebnis. Ungültig gespeicherte Werte kommen als Text zurück (z. B. `"breit"`), gültige im Typ des Knotens. Ein Entwurf wird immer gegen den Baum **seiner** `template_revision` geprüft.
 ```json
 200
-{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.6", "status": "draft",
+{ "id": 41, "template_id": "carport", "template_revision": "0.1.0-draft.7", "status": "draft",
   "created_at": "…", "updated_at": "…",
   "answers": { "parking_spaces": 1, "inner_width": 3200, "roof_pitch": 5, "…": "…" }, "confirmations": [],
   "fixed_values": { "roof_thickness": 70, "…": "…" },
@@ -239,7 +239,7 @@ Auch ein gescheiterter GLB-Export (`export_failed`) macht den ganzen Bau ungült
 ### GET /designs/{id}/bom
 ```json
 200
-{ "design_id": 41, "template_revision": "0.1.0-draft.6",
+{ "design_id": 41, "template_revision": "0.1.0-draft.7",
   "rows": [ { "bauteil": "Pfosten", "material": "Holz", "querschnitt_mm": [140, 140],
               "laenge_mm": 2500, "anzahl": 2, "volumen_m3": "0.098000" }, … ],
   "volumen_holz_m3": "0.978975", "volumen_gesamt_m3": "2.595434" }
@@ -293,6 +293,6 @@ Nicht entschieden, wenn nicht anders vermerkt. Bis zur Entscheidung gelten die B
 4. **Stellplätze ≠ 1/2, Flachdach als 0°-Pultdach?** `cad_supported_values: [1, 2]` und `cad_supported: false` sind neue Felder (Vorschlag). Geometrisch baut das Makro auch 0° – ob ein Flachdach als Pultdach mit 0° gebaut werden darf, ist fachlich offen.
 5. **Zeitlimit und synchroner Bau.** Vorschlag 120 s, Bau synchron. Falls ein Bau länger dauert, später Job mit Statusabfrage.
 6. **Vorgaben für nicht gefragte Werte.** `safety.defaults_policy: propose_only` sagt, Vorgaben sind nur Vorschläge. Die neuen Knoten mit `asked: false` übernehmen `default` ohne Rückfrage. Ist das so gewollt, oder sollen diese Werte für den Zimmerer sichtbar und änderbar sein?
-7. **Wo ist „vorne“?** Im Modell liegt vorne bei y = 0 (niedrige Seite). Der Hilfetext von `roof_fall_direction` verweist auf eine noch festzulegende Modellansicht. Ist vorne die Einfahrt?
+7. **Wo ist „vorne“?** Im Modell liegt vorne bei y = 0 (niedrige Seite). Der Hilfetext von `roof_fall_direction` nennt vorne seit draft.7 „die niedrige Seite des Carports“. Offen bleibt: Ist vorne die Einfahrt?
 8. **Grenzen (`bounds`).** Bleiben `representation_only`, bis das CAD-Team in Woche 3 misst. Das Makro selbst verlangt bereits Breite und Tiefe > 2 × Pfosten.
 9. **Kennwerte für Grenzen – entschieden (27.12.2026).** Das Backend prüft `outer_max_width/depth/height` **nach** dem Bau gegen `dachbreite_mm`, `dachtiefe_nenn_mm` und `gesamthoehe_mm`. Überschreitungen sind ein Hinweis in `checks`, kein Abbruch (Abschnitt 2).
