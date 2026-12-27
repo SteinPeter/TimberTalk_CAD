@@ -141,15 +141,17 @@ Eine geänderte YAML braucht eine neue Revision, sonst startet die App nicht. Al
 ---
 
 ## Abnahme
-- [ ] `"3.000"` als lichte Höhe ergibt eine Meldung am Feld und `complete: false`.
-- [ ] `result.json` enthält `gesamthoehe_mm`: 3428 (1 Stellplatz, 5°) und 5506 (2 Stellplätze, 25°).
-- [ ] Zwei Stellplätze mit höchstens 3000 mm Höhe: Bau gelingt, der Hinweis ist sichtbar, auch nach dem Neuladen.
-- [ ] Bauen, Stückliste und alle vier Downloads gehen im Browser, auch bei 375 px Breite.
-- [ ] Neu laden erhält den Entwurf.
-- [ ] In den Hilfetexten stehen keine internen Begriffe mehr.
-- [ ] README, `CLAUDE.md`, Vertrag und Steckbriefe widersprechen dem Code nicht.
-- [ ] `uv run pytest` ist ohne FreeCAD grün, die FreeCAD-Tests laufen mit FreeCAD durch.
+- [x] `"3.000"` als lichte Höhe ergibt eine Meldung am Feld und `complete: false`.
+- [x] `result.json` enthält `gesamthoehe_mm`: 3428 (1 Stellplatz, 5°) und 5506 (2 Stellplätze, 25°).
+- [x] Zwei Stellplätze mit höchstens 3000 mm Höhe: Bau gelingt, der Hinweis ist sichtbar, auch nach dem Neuladen.
+- [x] Bauen, Stückliste und alle vier Downloads gehen im Browser, auch bei 375 px Breite.
+- [x] Neu laden erhält den Entwurf.
+- [x] In den Hilfetexten stehen keine internen Begriffe mehr.
+- [x] README, `CLAUDE.md`, Vertrag und Steckbriefe widersprechen dem Code nicht.
+- [x] `uv run pytest` ist ohne FreeCAD grün, die FreeCAD-Tests laufen mit FreeCAD durch.
 - [ ] `feature/catchup` ist gepusht, `main` unverändert.
+
+Geprüft am 27.12.2026 unter Linux mit Firefox und FreeCAD 1.1.4 (Snap). Der letzte Punkt gilt erst nach dem Push und bleibt deshalb hier offen.
 
 ## Nicht dabei
 - Mindesthöhe wegen der Kopfbänder und die übrigen Regeln R1–R3 aus AP-2.16: fachliche Entscheidung, offen in PR #8. Wer `3` eintippt, bekommt also weiterhin einen Bau.

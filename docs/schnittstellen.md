@@ -1,6 +1,6 @@
 # Schnittstellen Modul B
 
-Stand: job_version 1, template_revision `0.1.0-draft.7`. Abschnitt 3 (GET /templates, /designs, PUT answers) ist mit B01 gebaut. GET …/bom und …/files/{art} gibt es als Platzhalter, die nur den Fall „noch nicht gebaut“ beantworten. Der Rest ist Vertrag für B02/B03.
+Stand: job_version 1, template_revision `0.1.0-draft.7`. Alles hier Beschriebene ist gebaut: Fragebogen, Entwürfe und Antworten mit B01, Bau, Stückliste und Downloads mit B02, GLB mit B03.
 
 ```
 Frontend ──HTTP /api/cad──▶ Backend ──job.json──▶ freecadcmd (cad/) ──result.json──▶ Backend

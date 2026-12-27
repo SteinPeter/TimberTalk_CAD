@@ -8,25 +8,27 @@ Aus einer `job.json` entstehen ohne Oberfläche ein FreeCAD-Modell, die Stückli
 - FCStd, CSV und PDF herunterladen.
 
 ## Abnahme
-- [ ] Aus einem vollständigen Entwurf (B01) entsteht eine `job.json`, die den Beispieldateien entspricht (alle Aliase, nicht gefragte Werte aus `fixed_values`). *(aus B01 hierher verschoben)*
-- [ ] `freecadcmd` mit `cad/`-Einstieg und `docs/schnittstellen/beispiele/job_1_stellplatz_5grad.json` schreibt `carport.FCStd`, `stueckliste.csv`, `stueckliste.pdf` und `result.json` in `out_dir`, ohne Oberfläche.
-- [ ] Die `bom` in `result.json` für 1 Stellplatz / 5° stimmt mit `result_ok_1_stellplatz.json` überein (Bauteile, Querschnitte, Längen, Anzahlen; Volumen auf 6 Stellen).
-- [ ] Für 2 Stellplätze / 25°: 6 Pfosten, 8 Kopfbänder, 12 Sparren, hinterer Pfosten 4897 mm.
-- [ ] Die Vorlage bleibt unverändert: Prüfsumme der Vorlagendatei vor und nach dem Bau gleich.
-- [ ] `lichte_breite` von 3200 auf 4200 mm ändern ändert Querträgerlänge (3480 → 4480 mm) und Sparrenanzahl in der Stückliste.
-- [ ] Ungültige Werte (z. B. `lichte_breite` 260 bei `pfosten` 140) ergeben `ok: false` und eine deutsche Meldung wie in `result_fehler.json`; im Backend als `422` mit `{node, code, meldung}`.
-- [ ] Überschreitet FreeCAD das Zeitlimit, wird der Prozess beendet und `504 freecad_timeout` gemeldet.
-- [ ] `POST /api/cad/designs/{id}/build`, `GET …/bom` und `GET …/files/{fcstd|csv|pdf}` arbeiten wie in `docs/schnittstellen.md`.
-- [ ] Tests mit FreeCAD tragen `@pytest.mark.freecad`; ohne FreeCAD bleibt `pytest` grün (Adapter-Tests mit Platzhalter-`result.json`).
+- [x] Aus einem vollständigen Entwurf (B01) entsteht eine `job.json`, die den Beispieldateien entspricht (alle Aliase, nicht gefragte Werte aus `fixed_values`). *(aus B01 hierher verschoben)*
+- [x] `freecadcmd` mit `cad/`-Einstieg und `docs/schnittstellen/beispiele/job_1_stellplatz_5grad.json` schreibt `carport.FCStd`, `stueckliste.csv`, `stueckliste.pdf` und `result.json` in `out_dir`, ohne Oberfläche.
+- [x] Die `bom` in `result.json` für 1 Stellplatz / 5° stimmt mit `result_ok_1_stellplatz.json` überein (Bauteile, Querschnitte, Längen, Anzahlen; Volumen auf 6 Stellen).
+- [x] Für 2 Stellplätze / 25°: 6 Pfosten, 8 Kopfbänder, 12 Sparren, hinterer Pfosten 4897 mm.
+- [ ] Die Vorlage bleibt unverändert: Prüfsumme der Vorlagendatei vor und nach dem Bau gleich. *(Entfällt: Das Bauskript baut das Modell jedes Mal neu und öffnet keine Vorlage.)*
+- [x] `lichte_breite` von 3200 auf 4200 mm ändern ändert Querträgerlänge (3480 → 4480 mm) und Sparrenanzahl in der Stückliste.
+- [x] Ungültige Werte (z. B. `lichte_breite` 260 bei `pfosten` 140) ergeben `ok: false` und eine deutsche Meldung wie in `result_fehler.json`; im Backend als `422` mit `{node, code, meldung}`.
+- [ ] Überschreitet FreeCAD das Zeitlimit, wird der Prozess beendet und `504 freecad_timeout` gemeldet. *(Offen: bisher nur mit nachgestelltem Zeitlimit getestet. Mit dem Snap-FreeCAD durfte der Adapter den Prozess nicht beenden, siehe README.)*
+- [x] `POST /api/cad/designs/{id}/build`, `GET …/bom` und `GET …/files/{fcstd|csv|pdf}` arbeiten wie in `docs/schnittstellen.md`.
+- [x] Tests mit FreeCAD tragen `@pytest.mark.freecad`; ohne FreeCAD bleibt `pytest` grün (Adapter-Tests mit Platzhalter-`result.json`).
+
+Haken gesetzt am 27.12.2026 (`feature/catchup`, Linux, FreeCAD 1.1.4 als Snap).
 
 ## Vorarbeiten (chore/teamstart-woche1)
-- `GET …/designs/{id}/bom` und `GET …/designs/{id}/files/{art}` gibt es als **Platzhalter** in `features/designs/api.py` (`not_found`, `unknown_file_type`, sonst immer `not_built`). B02 ersetzt sie durch die echte Logik; `service.is_built()` ist die Stelle dafür. `POST /build` kommt erst mit B02.
-- `settings.py` kennt `freecadcmd` (`TIMBERTALK_FREECADCMD`, leer = auf dem PATH suchen) und `designs_dir` (`TIMBERTALK_DESIGNS_DIR`, Standard `data/designs`); `find_freecadcmd()` liefert den Pfad oder `None`. Die Ordner legt B02 an.
+- `GET …/designs/{id}/bom` und `GET …/designs/{id}/files/{art}` gab es zuerst als Platzhalter. B02 hat sie durch die echte Logik ersetzt und `POST …/build` ergänzt.
+- `settings.py` kennt `freecadcmd` (`TIMBERTALK_FREECADCMD`, leer = auf dem PATH suchen) und `designs_dir` (`TIMBERTALK_DESIGNS_DIR`, Standard `data/designs`); `find_freecadcmd()` liefert den Pfad oder `None`. Die Ordner legt der Bau an.
 - Tests mit `@pytest.mark.freecad` werden ohne FreeCAD automatisch übersprungen (`conftest.py`).
 - Verschiedene Werte für einen gemeinsamen `cad_alias` (Pfosten, offener Punkt 1) ergeben schon die Warnung `cad_not_supported`; der Bau muss sie ablehnen wie jede `cad_not_supported`.
 
-## Stand CAD-Teil (WIP, `feature/b02-cad-headless`)
-Noch **nicht abgenommen**. Fertig: `cad/run_job.py` (job.json lesen und prüfen, result.json immer schreiben), `cad/build_carport.py` (Teil A des Makros v2 ohne Oberfläche), `cad/read_bom.py` (Stückliste, Kennwerte und Prüfungen aus den Bauteilen des Modells). Für 1 Stellplatz / 5° ist `bom` gleich `result_ok_1_stellplatz.json`; 2/25° und 3200 → 4200 mm stimmen ebenfalls (`cad/test_run_job_freecad.py`).
+## Stand CAD-Teil
+Gebaut und in `main`; offene Punkte stehen unter „Abnahme“. Teile: `cad/run_job.py` (job.json lesen und prüfen, result.json immer schreiben), `cad/build_carport.py` (Teil A des Makros v2 ohne Oberfläche), `cad/read_bom.py` (Stückliste, Kennwerte und Prüfungen aus den Bauteilen des Modells). Für 1 Stellplatz / 5° ist `bom` gleich `result_ok_1_stellplatz.json`; 2/25° und 3200 → 4200 mm stimmen ebenfalls (`cad/test_run_job_freecad.py`).
 
 ### Stand der Integration
 
