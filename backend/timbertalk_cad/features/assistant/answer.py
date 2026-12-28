@@ -10,19 +10,19 @@ from timbertalk_cad.cad.run_job import parse_job_text
 MAX_TITLE = 100
 
 
-def _object(properties: dict) -> dict:
+def object_schema(properties: dict) -> dict:
     return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
 
 TEXT, INTEGER = {"type": "string"}, {"type": "integer"}
-POINT = _object(dict.fromkeys(build_parts.AXES, INTEGER))
-PART = _object({
+POINT = object_schema(dict.fromkeys(build_parts.AXES, INTEGER))
+PART = object_schema({
     **dict.fromkeys(build_parts.TEXT_FIELDS, TEXT),
     **dict.fromkeys(build_parts.SECTION_FIELDS, INTEGER),
     **dict.fromkeys(build_parts.POINT_FIELDS, POINT),
     "drehung_grad": INTEGER,
 })
-SCHEMA = _object({"titel": TEXT, "nachricht": TEXT, "teile": {"type": "array", "items": PART}})
+SCHEMA = object_schema({"titel": TEXT, "nachricht": TEXT, "teile": {"type": "array", "items": PART}})
 
 
 def is_storable(text) -> bool:

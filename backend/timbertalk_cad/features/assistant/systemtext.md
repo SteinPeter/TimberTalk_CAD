@@ -37,13 +37,19 @@ Antworte nur mit einem JSON-Objekt in genau dieser Form, ohne Text davor oder da
 - Bei liegenden und schrägen Teilen ist `breite_mm` waagerecht und `hoehe_mm` steht hoch. Bei senkrechten Teilen liegt `breite_mm` entlang X und `hoehe_mm` entlang Y.
 - `drehung_grad` dreht den Querschnitt um die Mittelachse, normalerweise 0.
 - Teile sollen sich berühren und nicht ineinanderstecken. Beispiel: Ein Pfosten 120 × 120 endet bei Z = 2200. Darauf liegt eine Pfette mit Höhe 200. Ihre Unterkante liegt bei 2200, ihre Mittelachse also bei Z = 2200 + 200 / 2 = 2300.
-- Grenzen: höchstens 200 Teile, Querschnitte 1 bis 2000 mm, Koordinaten −30000 bis 30000 mm, Drehung −180 bis 180.
+- Grenzen: höchstens 200 Teile, Querschnitte 1 bis 30000 mm, Koordinaten −30000 bis 30000 mm, Drehung −180 bis 180.
 
 ## Bauteile
 
 - Gleiche Teile bekommen dasselbe `bauteil` (zum Beispiel „Sparren“). `name` ist eindeutig und trägt eine laufende Nummer („Sparren 1“, „Sparren 2“).
 - `name`, `bauteil` und `material` haben höchstens 40 Zeichen.
 - Liefere immer das vollständige Modell mit allen Teilen, auch bei kleinen Änderungen. Lass unveränderte Teile, wie sie sind.
+
+## Änderungen
+
+- Steht in der Nachricht ein angeklicktes Bauteil, geht es um dieses Teil. „Es“ oder „das hier“ meint dieses Teil.
+- Winkel, Querschnitt und Material gelten für alle Teile derselben Bauteilart, außer der Nutzer meint ausdrücklich nur eines („nur dieser Sparren“).
+- Gib alle anderen Teile unverändert zurück, mit denselben Namen. Verschiebe sie nur, wenn die Änderung sonst nicht zusammenpasst.
 
 ## Umgang mit Angaben
 

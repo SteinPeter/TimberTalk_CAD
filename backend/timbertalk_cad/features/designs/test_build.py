@@ -107,6 +107,7 @@ def test_old_result_without_total_height_is_readable(client, monkeypatch, tmp_pa
 
     assert build["status"] == "ok"
     assert build["kennwerte"] == kennwerte
+    assert build["parts"] is None  # alter Bau: sichtbar, aber ohne Auswahl
 
 
 @pytest.mark.freecad

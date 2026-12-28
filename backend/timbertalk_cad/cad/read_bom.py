@@ -17,6 +17,8 @@ sich in CI mit nachgebauten Objekten testen.
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from timbertalk_cad.cad import build_parts
+
 # (Gruppe im Modell, Bauteil in der Stückliste, Material) – Reihenfolge = Reihenfolge der Zeilen.
 GROUPS = (
     ("PfostenGruppe", "Pfosten", "Holz"),
@@ -36,6 +38,10 @@ EDGES = {
     "Sparren": ("Length", "Height", "Width"),
     "Dachplatte": ("Length", "Height", "Width"),
 }
+
+# Richtung der Box-Kanten im eigenen Koordinatensystem der Box.
+EDGE_AXES = {"Length": (1, 0, 0), "Width": (0, 1, 0), "Height": (0, 0, 1)}
+PARALLEL_TOLERANCE = 0.001
 
 MM3_PER_M3 = Decimal(10) ** 9
 SIX_PLACES = Decimal("0.000001")
@@ -134,6 +140,63 @@ def read_parts(doc):
         if shape is not None and shape.Volume > 0:
             problems.append("{} ({}) gehört zu keiner Bauteilgruppe.".format(obj.Label, obj.Name))
     return parts, problems
+
+
+def _dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def _points_back(direction):
+    """Zeigt die Richtung nach unten, bei waagerechten Teilen nach links oder vorne?"""
+    x, y, z = direction
+    return (z or x or y) < 0
+
+
+def box_as_part(obj, kind, material):
+    """Ein Bauteil des Carports im Format der freien Modelle, dazu `laenge_mm`.
+
+    Umgerechnet aus Lage und Kanten der Box, auf ganze mm gerundet. ValueError, wenn der
+    Querschnitt nicht zu den Achsen eines freien Bauteils passt.
+    """
+    import FreeCAD as App  # nur im FreeCAD-Prozess verfügbar
+
+    run = EDGES[kind][2]
+    turn = obj.Placement.Rotation
+    # Rechenreste wie 1e-17 weglassen: Sie entscheiden sonst über Richtung und Rundung.
+    axis = {edge: [0.0 if abs(v) < 1e-9 else v for v in turn.multVec(App.Vector(*unit))]
+            for edge, unit in EDGE_AXES.items()}
+    size = {edge: _value(getattr(obj, edge)) for edge in EDGE_AXES}
+    centre = obj.Placement.multVec(App.Vector(size["Length"] / 2, size["Width"] / 2, size["Height"] / 2))
+    ex = axis[run]
+    if _points_back(ex):
+        ex = [-v for v in ex]
+    start = [round_mm(c - size[run] / 2 * e) for c, e in zip(centre, ex)]
+    end = [round_mm(c + size[run] / 2 * e) for c, e in zip(centre, ex)]
+    if start == end:
+        raise ValueError("{} hat gerundet keine Länge.".format(obj.Label))
+    _, _, ey, _ = build_parts.part_axes(start, end)
+    section = [edge for edge in EDGE_AXES if edge != run]
+    level = [edge for edge in section if abs(abs(_dot(axis[edge], ey)) - 1) <= PARALLEL_TOLERANCE]
+    if len(level) != 1:
+        raise ValueError("Der Querschnitt von {} liegt nicht waagerecht.".format(obj.Label))
+    [upright] = [edge for edge in section if edge != level[0]]
+    return {
+        "name": obj.Label,
+        "bauteil": kind,
+        "material": material,
+        "breite_mm": round_mm(size[level[0]]),
+        "hoehe_mm": round_mm(size[upright]),
+        "start": dict(zip(build_parts.AXES, start)),
+        "ende": dict(zip(build_parts.AXES, end)),
+        "drehung_grad": 0,
+        "laenge_mm": round_mm(size[run]),
+    }
+
+
+def list_parts(doc):
+    """`parts` für result.json, in der Reihenfolge der Bauteile im GLB."""
+    parts, _ = read_parts(doc)
+    return [box_as_part(doc.getObject(part["name"]), part["bauteil"], part["material"]) for part in parts]
 
 
 def volume_mismatches(parts):

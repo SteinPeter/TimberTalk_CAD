@@ -1,12 +1,14 @@
 """Prüft, ob FastAPI den Konfigurator und seine lokalen Ressourcen ausliefert."""
 
+import json
 import re
 
 import pytest
 
+from timbertalk_cad.cad.export_glb import WOOD_MATERIAL
 from timbertalk_cad.features.builds import FILE_KINDS
 
-SCRIPTS = ("/gemeinsam.js", "/app.js", "/ki.js")
+SCRIPTS = ("/gemeinsam.js", "/glb.js", "/bauteile.js", "/app.js", "/ki.js")
 
 
 def test_configurator_assets_are_served(client):
@@ -24,6 +26,7 @@ def test_configurator_assets_are_served(client):
     ("/gemeinsam.js", {"bom-rows", "downloads", "page-title"}),
     ("/app.js", {"build-button", "answers-form"}),
     ("/ki.js", {"ki-send", "ki-messages", "ki-rebuild"}),
+    ("/bauteile.js", {"part-select", "edit-form", "change-send"}),
 ])
 def test_scripts_use_only_existing_elements(client, path, expected):
     page = client.get("/").text
@@ -35,10 +38,19 @@ def test_scripts_use_only_existing_elements(client, path, expected):
 
 
 def test_imports_exist(client):
-    exported = set(re.findall(r"export (?:async )?(?:function|const) ([$\w]+)", client.get("/gemeinsam.js").text))
-    for path in ("/app.js", "/ki.js"):
-        names = re.search(r"import \{([^}]+)\} from \"./gemeinsam.js\"", client.get(path).text)[1]
-        assert {name.strip() for name in names.split(",") if name.strip()} <= exported, path
+    for path in SCRIPTS:
+        for names, source in re.findall(r"import \{([^}]+)\} from \"\.(/[\w.]+)\"", client.get(path).text):
+            exported = set(re.findall(r"export (?:async )?(?:function|const) ([$\w]+)", client.get(source).text))
+            assert {name.strip() for name in names.split(",") if name.strip()} <= exported, f"{path}: {source}"
+
+
+def test_part_colour_matches_the_built_glb(client):
+    factor = WOOD_MATERIAL["pbrMetallicRoughness"]["baseColorFactor"]
+    assert f"const WOOD = {json.dumps(factor)};" in client.get("/bauteile.js").text
+
+
+def test_tap_does_not_move_the_camera(client):
+    assert re.search(r"<model-viewer [^>]*\bdisable-tap\b", client.get("/").text)
 
 
 def test_ai_texts_are_never_html(client):

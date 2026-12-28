@@ -5,12 +5,13 @@ import time
 from pathlib import Path
 
 from timbertalk_cad.features.assistant import providers
-from timbertalk_cad.features.assistant.answer import parse_answer
+from timbertalk_cad.features.assistant.answer import SCHEMA, parse_answer
 from timbertalk_cad.features.assistant.providers import AiError
 
 logger = logging.getLogger(__name__)
 
 SYSTEM_FILE = Path(__file__).resolve().parent / "systemtext.md"
+INVALID_TEXT = "Die KI hat keine brauchbare Bauteilliste geliefert. Bitte erneut versuchen, genauer beschreiben oder eine andere KI wählen."
 MAX_ATTEMPTS = 3
 TOTAL_SECONDS = 240
 MIN_SECONDS = 20  # für einen weiteren Versuch
@@ -29,9 +30,14 @@ def _correction(text: str, problems: list[str]) -> list[dict]:
     ]
 
 
-def ask(entry: dict, messages: list[dict], clock=time.monotonic) -> tuple[dict, int, int]:
-    """Fragt die KI, bis die Antwort gültig ist. Ergebnis: (Antwort, gesendete, erhaltene Token)."""
-    system = SYSTEM_FILE.read_text(encoding="utf-8")
+def ask(entry: dict, messages: list[dict], clock=time.monotonic, *, system_file: Path = SYSTEM_FILE,
+        schema: dict = SCHEMA, parse=parse_answer, invalid_text: str = INVALID_TEXT) -> tuple[dict, int, int]:
+    """Fragt die KI, bis die Antwort gültig ist. Ergebnis: (Antwort, gesendete, erhaltene Token).
+
+    Voreingestellt ist das freie Modell. Der Carport übergibt eigenen Systemtext, Schema und
+    Prüfung: parse(text) → (Antwort, []) oder (None, Verstöße).
+    """
+    system = system_file.read_text(encoding="utf-8")
     deadline = clock() + TOTAL_SECONDS
     sent = received = 0
     conversation = messages
@@ -40,7 +46,7 @@ def ask(entry: dict, messages: list[dict], clock=time.monotonic) -> tuple[dict, 
             rest = deadline - clock()
             if attempt and rest < MIN_SECONDS:
                 break
-            reply = providers.call_model(entry, system, conversation, rest)
+            reply = providers.call_model(entry, system, conversation, rest, schema)
             sent += reply["input_tokens"]
             received += reply["output_tokens"]
             if reply["outcome"] == providers.REFUSED:
@@ -48,13 +54,13 @@ def ask(entry: dict, messages: list[dict], clock=time.monotonic) -> tuple[dict, 
             if reply["outcome"] == providers.TOO_LONG:
                 raise AiError(422, "ai_too_long", "Das Modell ist zu groß für eine Antwort. Bitte beschreiben Sie es in Teilen.")
             if reply["outcome"] == providers.OK and reply["text"].strip():
-                answer, problems = parse_answer(reply["text"])
+                answer, problems = parse(reply["text"])
                 if answer is not None:
                     return answer, sent, received
                 conversation = messages + _correction(reply["text"], problems)
             else:  # leer oder vom Anbieter verworfen: unverändert erneut fragen
                 conversation = messages
-        raise AiError(422, "ai_answer_invalid", "Die KI hat keine brauchbare Bauteilliste geliefert. Bitte erneut versuchen, genauer beschreiben oder eine andere KI wählen.")
+        raise AiError(422, "ai_answer_invalid", invalid_text)
     except AiError as error:
         logger.warning("KI %s: Anfrage gescheitert (%s), %d Token gesendet, %d erhalten",
                        entry["id"], error.code, sent, received)

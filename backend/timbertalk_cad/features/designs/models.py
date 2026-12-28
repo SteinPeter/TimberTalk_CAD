@@ -1,4 +1,4 @@
-"""Tabellen für Entwürfe und Antworten. Schema: migrations/0001_entscheidungsbaum.sql."""
+"""Tabellen für Entwürfe, Antworten und Änderungen. Schema: migrations/0001 und 0003."""
 
 from datetime import datetime
 
@@ -9,7 +9,11 @@ STATUS_CONFIRMED = "confirmed"
 
 SOURCE_USER = "user"
 SOURCE_DEFAULT = "default"
-# Mit B4 kommt SOURCE_AI = "ai" dazu.
+SOURCE_AI = "ai"  # von der KI auf Wunsch des Nutzers geändert, auch bei nicht gefragten Knoten
+
+DECISION_FORM = "fragebogen"
+DECISION_FREE = "freies_modell"
+DECISION_QUESTION = "rueckfrage"
 
 
 class CadDesign(SQLModel, table=True):
@@ -39,3 +43,27 @@ class CadAnswer(SQLModel, table=True):
     source: str
     confirmed: bool = False
     updated_at: datetime
+
+
+class CadDesignChange(SQLModel, table=True):
+    """Ein Wunsch in eigenen Worten und was daraus wurde."""
+
+    __tablename__ = "cad_design_change"
+
+    id: int | None = Field(default=None, primary_key=True)
+    design_pk: int = Field(foreign_key="cad_design.id")
+    text: str
+    part_name: str | None = None
+    decision: str
+    message: str
+    # Nur bei "fragebogen": Knoten → {"value", "source", "confirmed"} oder null ohne Antwort.
+    before_json: str | None = None
+    after_json: str | None = None
+    # Nur bei "freies_modell".
+    ai_design_pk: int | None = Field(default=None, foreign_key="cad_ai_design.id")
+    model_id: str
+    input_tokens: int
+    output_tokens: int
+    # Bei "fragebogen" zugleich updated_at des Entwurfs: Daran ist erkennbar, ob er seitdem gleich blieb.
+    created_at: datetime
+    undone_at: datetime | None = None

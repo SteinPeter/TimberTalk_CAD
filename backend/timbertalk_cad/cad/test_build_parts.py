@@ -56,7 +56,7 @@ def test_axes_are_right_handed(end, roll):
 
 def test_valid_parts():
     assert part_problems(terrace_parts()) == []
-    edge = make_part("x" * 40, (-30000, 30000, 0), (0, 0, 0), (1, 2000), roll=-180)
+    edge = make_part("x" * 40, (-30000, 30000, 0), (0, 0, 0), (1, 30000), roll=-180)
     assert part_problems([edge]) == []
 
 
@@ -69,7 +69,7 @@ def test_valid_parts():
     ({"material": None}, "material"),
     ({"breite_mm": 0}, "breite_mm"),
     ({"breite_mm": True}, "breite_mm"),
-    ({"hoehe_mm": 2001}, "hoehe_mm"),
+    ({"hoehe_mm": 30001}, "hoehe_mm"),
     ({"hoehe_mm": 80.5}, "hoehe_mm"),
     ({"hoehe_mm": "80"}, "hoehe_mm"),
     ({"start": {"x": -30001, "y": 0, "z": 0}}, "start.x"),

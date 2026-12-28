@@ -17,7 +17,7 @@ FCSTD_NAME = "modell.FCStd"
 # Technische Grenzen, keine Bauregeln.
 MAX_PARTS = 200
 MAX_TEXT = 40
-MAX_SECTION_MM = 2000
+MAX_SECTION_MM = 30000  # auch die Dachplatte eines Carports ist ein Bauteil, ihre Breite der Querschnitt
 MAX_COORDINATE_MM = 30000
 MAX_ROLL_DEG = 180
 
@@ -141,6 +141,9 @@ def build_model(parts):
             App.Vector(*corner), App.Rotation(App.Vector(*ex), App.Vector(*ey), App.Vector(*ez), "XYZ"))
         obj.addProperty("App::PropertyString", "Material", "TimberTalk", "Material des Bauteils")
         obj.Material = part["material"]
+        # Der Name für result.json. Das Label ist nur Anzeige, FreeCAD ändert doppelte.
+        obj.addProperty("App::PropertyString", "Bauteilname", "TimberTalk", "Name aus der Bauteilliste")
+        obj.Bauteilname = part["name"]
         members.setdefault(part["bauteil"], []).append(obj)
 
     for number, (kind, objects) in enumerate(members.items(), start=1):

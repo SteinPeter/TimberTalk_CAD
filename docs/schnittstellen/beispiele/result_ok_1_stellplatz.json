@@ -76,6 +76,26 @@
       "volumen_m3": "1.616459"
     }
   ],
+  "parts": [
+    {"name": "Pfosten vorne Links", "bauteil": "Pfosten", "material": "Holz", "breite_mm": 140, "hoehe_mm": 140, "start": {"x": 70, "y": 70, "z": 0}, "ende": {"x": 70, "y": 70, "z": 2500}, "drehung_grad": 0, "laenge_mm": 2500},
+    {"name": "Pfosten hinten Links", "bauteil": "Pfosten", "material": "Holz", "breite_mm": 140, "hoehe_mm": 140, "start": {"x": 70, "y": 5210, "z": 0}, "ende": {"x": 70, "y": 5210, "z": 2950}, "drehung_grad": 0, "laenge_mm": 2950},
+    {"name": "Pfosten vorne Rechts", "bauteil": "Pfosten", "material": "Holz", "breite_mm": 140, "hoehe_mm": 140, "start": {"x": 3410, "y": 70, "z": 0}, "ende": {"x": 3410, "y": 70, "z": 2500}, "drehung_grad": 0, "laenge_mm": 2500},
+    {"name": "Pfosten hinten Rechts", "bauteil": "Pfosten", "material": "Holz", "breite_mm": 140, "hoehe_mm": 140, "start": {"x": 3410, "y": 5210, "z": 0}, "ende": {"x": 3410, "y": 5210, "z": 2950}, "drehung_grad": 0, "laenge_mm": 2950},
+    {"name": "Querträger vorne", "bauteil": "Querträger", "material": "Holz", "breite_mm": 140, "hoehe_mm": 220, "start": {"x": 0, "y": 70, "z": 2610}, "ende": {"x": 3480, "y": 70, "z": 2610}, "drehung_grad": 0, "laenge_mm": 3480},
+    {"name": "Querträger hinten", "bauteil": "Querträger", "material": "Holz", "breite_mm": 140, "hoehe_mm": 220, "start": {"x": 0, "y": 5210, "z": 3060}, "ende": {"x": 3480, "y": 5210, "z": 3060}, "drehung_grad": 0, "laenge_mm": 3480},
+    {"name": "Kopfband Vorne links", "bauteil": "Kopfband", "material": "Holz", "breite_mm": 100, "hoehe_mm": 100, "start": {"x": 35, "y": 70, "z": 1985}, "ende": {"x": 585, "y": 70, "z": 2535}, "drehung_grad": 0, "laenge_mm": 778},
+    {"name": "Kopfband Vorne rechts", "bauteil": "Kopfband", "material": "Holz", "breite_mm": 100, "hoehe_mm": 100, "start": {"x": 3445, "y": 70, "z": 1985}, "ende": {"x": 2895, "y": 70, "z": 2535}, "drehung_grad": 0, "laenge_mm": 778},
+    {"name": "Kopfband Hinten links", "bauteil": "Kopfband", "material": "Holz", "breite_mm": 100, "hoehe_mm": 100, "start": {"x": 35, "y": 5210, "z": 2435}, "ende": {"x": 585, "y": 5210, "z": 2985}, "drehung_grad": 0, "laenge_mm": 778},
+    {"name": "Kopfband Hinten rechts", "bauteil": "Kopfband", "material": "Holz", "breite_mm": 100, "hoehe_mm": 100, "start": {"x": 3445, "y": 5210, "z": 2435}, "ende": {"x": 2895, "y": 5210, "z": 2985}, "drehung_grad": 0, "laenge_mm": 778},
+    {"name": "Sparren 01", "bauteil": "Sparren", "material": "Holz", "breite_mm": 80, "hoehe_mm": 160, "start": {"x": -210, "y": -243, "z": 2773}, "ende": {"x": -210, "y": 5537, "z": 3279}, "drehung_grad": 0, "laenge_mm": 5802},
+    {"name": "Sparren 02", "bauteil": "Sparren", "material": "Holz", "breite_mm": 80, "hoehe_mm": 160, "start": {"x": 440, "y": -243, "z": 2773}, "ende": {"x": 440, "y": 5537, "z": 3279}, "drehung_grad": 0, "laenge_mm": 5802},
+    {"name": "Sparren 03", "bauteil": "Sparren", "material": "Holz", "breite_mm": 80, "hoehe_mm": 160, "start": {"x": 1090, "y": -243, "z": 2773}, "ende": {"x": 1090, "y": 5537, "z": 3279}, "drehung_grad": 0, "laenge_mm": 5802},
+    {"name": "Sparren 04", "bauteil": "Sparren", "material": "Holz", "breite_mm": 80, "hoehe_mm": 160, "start": {"x": 1740, "y": -243, "z": 2773}, "ende": {"x": 1740, "y": 5537, "z": 3279}, "drehung_grad": 0, "laenge_mm": 5802},
+    {"name": "Sparren 05", "bauteil": "Sparren", "material": "Holz", "breite_mm": 80, "hoehe_mm": 160, "start": {"x": 2390, "y": -243, "z": 2773}, "ende": {"x": 2390, "y": 5537, "z": 3279}, "drehung_grad": 0, "laenge_mm": 5802},
+    {"name": "Sparren 06", "bauteil": "Sparren", "material": "Holz", "breite_mm": 80, "hoehe_mm": 160, "start": {"x": 3040, "y": -243, "z": 2773}, "ende": {"x": 3040, "y": 5537, "z": 3279}, "drehung_grad": 0, "laenge_mm": 5802},
+    {"name": "Sparren 07", "bauteil": "Sparren", "material": "Holz", "breite_mm": 80, "hoehe_mm": 160, "start": {"x": 3690, "y": -243, "z": 2773}, "ende": {"x": 3690, "y": 5537, "z": 3279}, "drehung_grad": 0, "laenge_mm": 5802},
+    {"name": "Dachplatte (Pultdach)", "bauteil": "Dachplatte", "material": "Dachplatte (schematisch)", "breite_mm": 3980, "hoehe_mm": 70, "start": {"x": 1740, "y": -253, "z": 2887}, "ende": {"x": 1740, "y": 5527, "z": 3393}, "drehung_grad": 0, "laenge_mm": 5802}
+  ],
   "kennwerte": {
     "aussenbreite_pfosten_mm": 3480,
     "aussentiefe_pfosten_mm": 5280,

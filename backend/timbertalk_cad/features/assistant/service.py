@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from timbertalk_cad.cad import adapter, run_job
 from timbertalk_cad.errors import problem
-from timbertalk_cad.features.assistant import asking, providers
+from timbertalk_cad.features.assistant import asking, editing, providers
 from timbertalk_cad.features.assistant.answer import is_storable
 from timbertalk_cad.features.assistant.models import ROLE_ASSISTANT, ROLE_USER, CadAiDesign, CadAiMessage
 from timbertalk_cad.features.builds import BUILD_OUTPUTS, build_summary, file_of_build, read_build, store_build
@@ -38,6 +38,32 @@ def create_design(session: Session) -> CadAiDesign:
     session.commit()
     session.refresh(design)
     return design
+
+
+def adopt_carport(session: Session, design_id: int, parts: list[dict]) -> int:
+    """Neues freies Modell mit den Bauteilen eines Carports als erster Version. Speichert noch nicht endgültig.
+
+    Frage und Antwort als Paar: Ein Verlauf, der mit einer Antwort beginnt, lehnen Anbieter ab.
+    """
+    timestamp = now()
+    name = f"Carport-Entwurf #{design_id}"
+    design = CadAiDesign(title=name, source_design_pk=design_id, created_at=timestamp)
+    session.add(design)
+    session.flush()
+    add_pair(session, design.id, f"{name} als freies Modell übernehmen.", f"{name} als freies Modell übernommen.",
+             parts, timestamp)
+    return design.id
+
+
+def add_pair(session: Session, design_id: int, text: str, reply: str, parts: list[dict], timestamp: datetime, **answer) -> None:
+    """Nutzernachricht und Antwort anlegen. `answer`: model_id und Token, wenn eine KI geantwortet hat."""
+    session.add(CadAiMessage(design_pk=design_id, role=ROLE_USER, text=text, created_at=timestamp))
+    session.flush()  # erst die Frage, dann die Antwort: Die Nummern geben die Reihenfolge vor.
+    session.add(CadAiMessage(
+        design_pk=design_id, role=ROLE_ASSISTANT, text=reply,
+        parts_json=json.dumps(parts, ensure_ascii=False) if parts else None, created_at=timestamp, **answer,
+    ))
+    session.flush()
 
 
 def get_design(session: Session, design_id: int) -> CadAiDesign | None:
@@ -78,13 +104,16 @@ def load_build(version: CadAiMessage) -> dict | None:
 
 
 def build_design(session: Session, design: CadAiDesign) -> tuple[int, dict]:
-    """Baut die neueste Version. Eine fertig gebaute Version wird nicht noch einmal gebaut."""
+    """Baut die neueste Version. Eine fertig gebaute Version wird nicht noch einmal gebaut.
+
+    Alte Bauten ohne `parts` gelten nicht als fertig, sonst ließen sich ihre Bauteile nie auswählen.
+    """
     version = latest_version(load_messages(session, design.id))
     if version is None:
         return 409, {"errors": [problem(None, "no_parts", "Es gibt noch keine Bauteile. Bitte zuerst beschreiben, was gebaut werden soll.")]}
     directory = version_directory(version)
     existing = load_build(version)
-    if existing and existing["ok"] and all(file_of_build(directory, existing, art) for art in BUILD_OUTPUTS):
+    if existing and existing["ok"] and "parts" in existing and all(file_of_build(directory, existing, art) for art in BUILD_OUTPUTS):
         return 200, {"ok": True, **{key: build_summary(existing)[key] for key in ("files", "kennwerte", "checks")}}
     job = {
         "job_version": run_job.JOB_VERSION, "design_id": design.id, "parts": json.loads(version.parts_json),
@@ -127,16 +156,27 @@ def design_response(session: Session, design: CadAiDesign) -> dict:
     labels = {entry["id"]: entry["label"] for entry in providers.load_models()}
     version = latest_version(messages)
     build = load_build(version) if version else None
+    counts, differences, previous = {}, {}, None
+    for message in messages:
+        if message.parts_json:
+            parts = json.loads(message.parts_json)
+            counts[message.id] = len(parts)
+            if previous is not None:
+                differences[message.id] = editing.compare_parts(previous, parts)
+            previous = parts
     return {
         "id": design.id,
         "title": design.title,
         "created_at": design.created_at.isoformat(),
+        "source_design_id": design.source_design_pk,
         "messages": [
             {
                 "id": message.id, "role": message.role, "text": message.text,
                 "model_id": message.model_id, "model_label": labels.get(message.model_id, message.model_id),
                 # Zahl der Bauteile dieser Version, null ohne Bauteile.
-                "part_count": len(json.loads(message.parts_json)) if message.parts_json else None,
+                "part_count": counts.get(message.id),
+                # Unterschied zur vorigen Version, null bei der ersten und ohne Bauteile.
+                "difference": differences.get(message.id),
             }
             for message in messages
         ],
@@ -146,10 +186,12 @@ def design_response(session: Session, design: CadAiDesign) -> dict:
     }
 
 
-def ai_messages(messages: list[CadAiMessage], text: str) -> list[dict]:
+def ai_messages(messages: list[CadAiMessage], text: str, part: dict | None = None) -> list[dict]:
     """Verlauf nur als Text, dazu die neue Nachricht mit aktuellem Stand und offenen Hinweisen."""
     history = [{"role": message.role, "content": message.text} for message in messages[-MAX_HISTORY:]]
     content = text
+    if part:
+        content += f"\n\nAngeklicktes Bauteil (JSON):\n{json.dumps(part, ensure_ascii=False)}"
     version = latest_version(messages)
     if version:
         content += f"\n\nAktueller Stand der Bauteile (JSON):\n{version.parts_json}"
@@ -164,17 +206,64 @@ def last_message_id(session: Session, design_id: int) -> int | None:
     return session.exec(select(func.max(CadAiMessage.id)).where(CadAiMessage.design_pk == design_id)).one()
 
 
-def send_message(session: Session, design: CadAiDesign, text: str, model_id: str) -> tuple[int, dict]:
+def text_problem(text: str) -> dict | None:
+    if 1 <= len(text) <= MAX_TEXT and is_storable(text):
+        return None
+    return problem(None, "text_invalid", f"Bitte geben Sie einen Text mit 1 bis {MAX_TEXT} Zeichen ein.")
+
+
+def part_unknown(name: str) -> dict:
+    return problem(None, "part_unknown", f"Das Bauteil „{name}“ gibt es im aktuellen Modell nicht.")
+
+
+def wish(text: str, part_name: str | None) -> str:
+    """So steht ein Wunsch im Gespräch."""
+    return f"Zu {part_name}: {text}" if part_name else text
+
+
+def find_part(messages: list[CadAiMessage], name: str) -> dict | None:
+    """Bauteil der neuesten Version."""
+    version = latest_version(messages)
+    parts = json.loads(version.parts_json) if version else []
+    return next((part for part in parts if part["name"] == name), None)
+
+
+def edit_design(session: Session, design: CadAiDesign, part_name: str, scope: str, changes: dict, delete: bool) -> tuple[int, dict]:
+    """Direkte Änderung ohne KI: neue Version mit 0 Token. Baut nicht."""
+    design_id = design.id
+    # Neue Transaktion, das UPDATE zuerst: Ab hier warten andere Schreiber, der gelesene Stand bleibt der neueste.
+    session.rollback()
+    session.exec(update(CadAiDesign).where(CadAiDesign.id == design_id).values(title=CadAiDesign.title))
+    messages = load_messages(session, design.id)
+    part = find_part(messages, part_name)
+    if part is None:
+        session.rollback()
+        return 422, {"errors": [part_unknown(part_name)]}
+    parts, problems = editing.edit_parts(json.loads(latest_version(messages).parts_json), part_name, scope, changes, delete)
+    if problems:
+        session.rollback()
+        return 422, {"errors": [problem(None, "edit_invalid", text) for text in problems]}
+    add_pair(session, design.id, editing.describe_edit(part, scope, changes, delete), "Direkt geändert, ohne KI.", parts, now())
+    session.commit()
+    return 200, design_response(session, design)
+
+
+def send_message(session: Session, design: CadAiDesign, text: str, model_id: str, part_name: str | None = None) -> tuple[int, dict]:
     """Fragt die KI und speichert Nachricht und Antwort zusammen. Baut nicht."""
     text = text.strip()
-    if not 1 <= len(text) <= MAX_TEXT or not is_storable(text):
-        return 422, {"errors": [problem(None, "text_invalid", f"Bitte geben Sie einen Text mit 1 bis {MAX_TEXT} Zeichen ein.")]}
+    invalid = text_problem(text)
+    if invalid:
+        return 422, {"errors": [invalid]}
     design_id = design.id
     try:
         entry = providers.find_model(model_id)
         messages = load_messages(session, design_id)
         last_id = messages[-1].id if messages else None
-        question = ai_messages(messages, text)
+        part = find_part(messages, part_name) if part_name is not None else None
+        if part_name is not None and part is None:
+            return 422, {"errors": [part_unknown(part_name)]}
+        text = wish(text, part_name)
+        question = ai_messages(messages, text, part)
         # Lesetransaktion beenden: Die KI braucht bis zu vier Minuten.
         session.rollback()
         answer, sent, received = asking.ask(entry, question)
@@ -188,13 +277,7 @@ def send_message(session: Session, design: CadAiDesign, text: str, model_id: str
     if last_message_id(session, design_id) != last_id:
         session.rollback()
         return 409, {"errors": [problem(None, "conversation_changed", "Das Gespräch wurde inzwischen an anderer Stelle fortgesetzt. Bitte prüfen Sie den neuen Stand und senden Sie Ihre Nachricht erneut.")]}
-    timestamp = now()
-    session.add(CadAiMessage(design_pk=design_id, role=ROLE_USER, text=text, created_at=timestamp))
-    session.flush()  # erst die Frage, dann die Antwort: Die Nummern geben die Reihenfolge vor.
-    session.add(CadAiMessage(
-        design_pk=design_id, role=ROLE_ASSISTANT, text=answer["nachricht"],
-        parts_json=json.dumps(answer["teile"], ensure_ascii=False) if answer["teile"] else None,
-        model_id=entry["id"], input_tokens=sent, output_tokens=received, created_at=timestamp,
-    ))
+    add_pair(session, design_id, text, answer["nachricht"], answer["teile"], now(),
+             model_id=entry["id"], input_tokens=sent, output_tokens=received)
     session.commit()
     return 200, design_response(session, get_design(session, design_id))
