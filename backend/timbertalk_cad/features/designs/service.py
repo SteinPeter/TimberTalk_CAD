@@ -4,6 +4,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from sqlalchemy import update
 from sqlmodel import Session, col, select
 
 from timbertalk_cad.cad import adapter, run_job
@@ -46,6 +47,9 @@ def create_design(session: Session, template_id: str) -> CadDesign | None:
 
     Nicht gefragte Knoten bekommen sofort ihren Standardwert (Quelle "default").
     """
+    # Zuerst ein UPDATE ohne Wirkung: Wer in SQLite nach dem Lesen schreibt, bekommt bei einem
+    # gleichzeitigen Schreiber (Übertragung des Verbrauchs) sofort einen Fehler, statt zu warten.
+    session.exec(update(CadTemplate).where(CadTemplate.template_id == template_id).values(template_id=CadTemplate.template_id))
     template = current_template(session, template_id)
     if template is None:
         return None
@@ -98,6 +102,9 @@ def put_answers(session: Session, design: CadDesign, answers: dict, confirmation
     - Ungültige Werte werden gespeichert und als Fehler gemeldet.
     - confirmations: Knoten, deren mitgesendeten Wert der Nutzer bestätigt.
     """
+    design_id = design.id
+    session.rollback()  # neue Transaktion, das UPDATE zuerst, wie in create_design
+    session.exec(update(CadDesign).where(CadDesign.id == design_id).values(status=CadDesign.status))
     tree = design_tree(session, design)
     nodes = {node["id"]: node for node in tree["nodes"]}
     pk_to_id = {node["pk"]: node["id"] for node in tree["nodes"]}

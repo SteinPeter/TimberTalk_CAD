@@ -2,6 +2,7 @@
 
 import copy
 import json
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +13,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from timbertalk_cad.features.assistant import providers
+from timbertalk_cad.features.usage import sending
 from timbertalk_cad.main import app
 from timbertalk_cad.settings import find_freecadcmd
 
@@ -43,14 +45,21 @@ def pytest_collection_modifyitems(config, items):
 
 # --- KI: nie eine echte -----------------------------------------------------------
 
+USAGE_NAMES = ("TIMBERTALK_USAGE_URL", "TIMBERTALK_USAGE_TOKEN")
 KEY_NAMES = {entry["key_env"] for entry in providers.load_models() if entry["key_env"]}
 
 
 @pytest.fixture(autouse=True)
 def no_real_ai(monkeypatch):
-    """Alle Schlüssel leer: Ein echter Schlüssel in backend/.env zählt in Tests nicht."""
-    for name in KEY_NAMES:
+    """Alle Schlüssel leer: Ein echter Schlüssel in backend/.env zählt in Tests nicht.
+
+    Dasselbe gilt für den Uni-Server. Am Ende läuft keine Übertragung weiter.
+    """
+    for name in (*KEY_NAMES, *USAGE_NAMES):
         monkeypatch.setenv(name, "")
+    yield
+    sending.stop(10)
+    assert not [thread for thread in threading.enumerate() if thread.name == "verbrauch"]
 
 
 def answer_text(teile=(), nachricht="Wie tief soll das Dach werden?", titel="Terrassendach") -> str:
@@ -136,6 +145,99 @@ def fake_ai(tmp_path, monkeypatch) -> FakeAi:
     yield fake
     fake.server.shutdown()
     fake.server.server_close()
+
+
+class UsageServer:
+    """Lokaler Uni-Server, prüft den Vertrag streng (docs/schnittstelle-server.md).
+
+    `replies` nacheinander: HTTP-Status, (Status, Kopfzeilen) oder Funktion Meldungen → Antwort.
+    Ohne Eintrag gilt der Vertrag. `counted`: angenommene Meldungen nach Nummer.
+    """
+
+    FIELDS = {"meldung_id", "projekt", "modul", "ki", "token_gesendet", "token_erhalten", "tag"}
+
+    def __init__(self, token: str, port: int = 0):
+        self.token, self.replies, self.requests, self.counted = token, [], [], {}
+        self.before_reply = None
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers["Content-Length"]))
+                fake.requests.append({"path": self.path, "raw": raw, "headers": dict(self.headers.items())})
+                if fake.before_reply:
+                    fake.before_reply()
+                reply = fake.replies.pop(0) if fake.replies else fake.check
+                status, headers, payload = 200, {}, {"errors": []}
+                if callable(reply):
+                    status, payload = fake.answer(self.path, self.headers, raw, reply)
+                else:
+                    status, headers = reply if isinstance(reply, tuple) else (reply, {})
+                body = json.dumps(payload).encode()
+                self.send_response(status)
+                for name, value in {"Content-Length": str(len(body)), **headers}.items():
+                    self.send_header(name, value)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.port = self.server.server_port
+        self.url = f"http://127.0.0.1:{self.port}"
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+
+    def answer(self, path, headers, raw, reply):
+        if headers.get("Authorization") != f"Bearer {self.token}":
+            return 401, {"errors": [{"code": "zugang_ungueltig", "meldung": ""}]}
+        body = json.loads(raw)
+        if path != "/api/reports" or set(body) != {"version", "meldungen"} or body["version"] != 1:
+            return 400, {"errors": [{"code": "inhalt_ungueltig", "meldung": ""}]}
+        if len(body["meldungen"]) > 500 or len(raw) > 256 * 1024:
+            return 413, {"errors": [{"code": "zu_gross", "meldung": ""}]}
+        return 200, reply(body["meldungen"])
+
+    def check(self, reports) -> dict:
+        result = {"angenommen": [], "bekannt": [], "abgelehnt": []}
+        for report in reports:
+            valid = (
+                set(report) == self.FIELDS and report["modul"] in ("app", "cad")
+                and re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", report["meldung_id"])
+                and (report["projekt"] is None or re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{8}", report["projekt"]))
+                and re.fullmatch(r"[a-zA-Z0-9._:/-]{1,80}", report["ki"])
+                and all(type(report[key]) is int and 0 <= report[key] <= 100_000_000 for key in ("token_gesendet", "token_erhalten"))
+                and re.fullmatch(r"\d{4}-\d\d-\d\d", report["tag"])
+            )
+            if not valid:
+                result["abgelehnt"].append({"meldung_id": report.get("meldung_id"), "code": "feld_ungueltig"})
+            elif report["meldung_id"] in self.counted:
+                result["bekannt"].append(report["meldung_id"])
+            else:
+                self.counted[report["meldung_id"]] = report
+                result["angenommen"].append(report["meldung_id"])
+        return result
+
+    def reports(self, index: int = -1) -> list[dict]:
+        return json.loads(self.requests[index]["raw"])["meldungen"]
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+USAGE_TOKEN = "zugang-geheim-4711"
+
+
+@pytest.fixture
+def usage_server(monkeypatch) -> UsageServer:
+    """Uni-Server auf diesem Rechner, in den Einstellungen eingetragen."""
+    fake = UsageServer(USAGE_TOKEN)
+    monkeypatch.setenv("TIMBERTALK_USAGE_URL", fake.url)
+    monkeypatch.setenv("TIMBERTALK_USAGE_TOKEN", USAGE_TOKEN)
+    yield fake
+    sending.stop(10)
+    fake.close()
 
 
 # --- Datenbank und App -----------------------------------------------------------

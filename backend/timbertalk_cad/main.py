@@ -16,6 +16,7 @@ from timbertalk_cad.features.assistant.api import router as assistant_router
 from timbertalk_cad.features.designs.api import router as designs_router
 from timbertalk_cad.features.templates.api import router as templates_router
 from timbertalk_cad.features.templates.service import load_seeds_at_startup
+from timbertalk_cad.features.usage import sending
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 
@@ -42,9 +43,11 @@ router.include_router(assistant_router)
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Beim Start: Migrationen von Team B und Entscheidungsbäume aus seeds/ laden.
     # Eine fehlerhafte YAML bricht den Start ab. Team A ruft load_seeds_at_startup()
-    # in seinem eigenen Start auf, wenn es den Router einbindet.
+    # und sending.start_at_startup() in seinem eigenen Start auf, wenn es den Router einbindet.
     load_seeds_at_startup()
+    sending.start_at_startup()
     yield
+    sending.stop()
 
 
 app = FastAPI(title="TimberTalk CAD", lifespan=lifespan)

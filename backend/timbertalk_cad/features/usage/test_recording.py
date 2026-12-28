@@ -1,6 +1,7 @@
 """Jeder KI-Aufruf wird gezählt, auch wenn die Anfrage scheitert."""
 
 import re
+import sqlite3
 import threading
 from datetime import date
 
@@ -119,7 +120,7 @@ def test_failed_recording_does_not_stop_the_answer(client, ai, monkeypatch, capl
 
     assert response.status_code == 200 and response.json()["messages"][1]["part_count"] == 16
     assert usage() == [] and stored_code(CadAiDesign) is None
-    assert "Verbrauch nicht gespeichert (RuntimeError)" in caplog.text and "Geheimprojekt" not in caplog.text
+    assert "Verbrauch nicht gespeichert oder übertragen (RuntimeError)" in caplog.text and "Geheimprojekt" not in caplog.text
 
 
 # --- Projektcode ------------------------------------------------------------------
@@ -178,3 +179,23 @@ def test_free_model_takes_the_code_of_its_carport(client, ai, fake_carport_build
         session.commit()
     send(client, f"/api/cad/ai/designs/{model}")
     assert stored_code(CadAiDesign, model) == stored_code(CadDesign) == usage()[-1].project_code
+
+
+# --- Neben der Übertragung --------------------------------------------------------
+
+
+@pytest.mark.parametrize("action", ["anlegen", "speichern"])
+def test_designs_wait_for_the_transfer(client, db_file, action):
+    """Die Übertragung schreibt im Hintergrund. Entwürfe warten dann kurz, statt zu scheitern."""
+    design_id = carport.new_design(client)["id"]
+    other = sqlite3.connect(db_file, check_same_thread=False, isolation_level=None)
+    other.execute("BEGIN IMMEDIATE")
+    other.execute("UPDATE cad_design SET status = status")
+    release = threading.Timer(0.3, lambda: other.execute("COMMIT"))
+    release.start()
+    if action == "anlegen":
+        carport.new_design(client)
+    else:
+        assert carport.put(client, design_id, DEMO_ONE).json()["complete"]
+    release.join()
+    other.close()

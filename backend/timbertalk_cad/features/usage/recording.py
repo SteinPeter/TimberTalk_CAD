@@ -17,6 +17,7 @@ from sqlmodel import Session, select
 from timbertalk_cad.db import get_engine
 from timbertalk_cad.features.assistant.models import CadAiDesign
 from timbertalk_cad.features.designs.models import CadDesign
+from timbertalk_cad.features.usage import sending
 from timbertalk_cad.features.usage.models import CadAiUsage
 
 logger = logging.getLogger(__name__)
@@ -51,7 +52,7 @@ def ensure_code(table: type[CadDesign] | type[CadAiDesign], design_id: int) -> s
 
 
 def record(project_code: str | None, model: str, sent: int, received: int) -> None:
-    """Einen Aufruf speichern. Ohne Token (keine Antwort) gibt es nichts zu melden."""
+    """Einen Aufruf speichern und die Übertragung anstoßen. Ohne Token gibt es nichts zu melden."""
     if not sent and not received:
         return
     try:
@@ -61,8 +62,9 @@ def record(project_code: str | None, model: str, sent: int, received: int) -> No
                 output_tokens=received, day=datetime.now().date().isoformat(), created_at=datetime.now(UTC),
             ))
             session.commit()
+        sending.start()
     except Exception as error:
-        logger.error("Verbrauch nicht gespeichert (%s): %d Token gesendet, %d erhalten", type(error).__name__, sent, received)
+        logger.error("Verbrauch nicht gespeichert oder übertragen (%s): %d Token gesendet, %d erhalten", type(error).__name__, sent, received)
 
 
 def recorder(table: type[CadDesign] | type[CadAiDesign], design_id: int) -> Callable[[str, int, int], None]:

@@ -28,7 +28,12 @@ class Settings(BaseSettings):
     # Wird hier nicht angelegt. Umgebungsvariable: TIMBERTALK_DESIGNS_DIR
     designs_dir: Path = Path("data/designs")
 
-    # extra="ignore": In .env stehen auch die Schlüssel der KIs, die keine Einstellungen sind.
+    # Uni-Server für den Token-Verbrauch, ohne Pfad. Leer = nichts übertragen. Geprüft wird die
+    # Adresse erst beim Benutzen, damit ein Tippfehler den Start nicht verhindert.
+    # Umgebungsvariable: TIMBERTALK_USAGE_URL
+    usage_url: str = ""
+
+    # extra="ignore": In .env stehen auch Schlüssel und der Zugang zum Uni-Server, die keine Einstellungen sind.
     model_config = SettingsConfigDict(env_prefix="TIMBERTALK_", env_file=ENV_FILE, extra="ignore")
 
 
@@ -38,7 +43,7 @@ def get_settings() -> Settings:
 
 
 def read_key(name: str) -> str:
-    """Schlüssel einer KI: erst Umgebungsvariable (auch eine leere zählt), dann .env. Sonst "".
+    """Schlüssel einer KI oder Zugang zum Uni-Server: erst Umgebungsvariable (auch eine leere zählt), dann .env. Sonst "".
 
     Wird bei jedem Aufruf neu gelesen und nirgends gespeichert.
     """
