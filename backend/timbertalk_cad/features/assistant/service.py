@@ -40,6 +40,32 @@ def create_design(session: Session) -> CadAiDesign:
     return design
 
 
+def adopt_carport(session: Session, design_id: int, parts: list[dict]) -> int:
+    """Neues freies Modell mit den Bauteilen eines Carports als erster Version. Speichert noch nicht endgültig.
+
+    Frage und Antwort als Paar: Ein Verlauf, der mit einer Antwort beginnt, lehnen Anbieter ab.
+    """
+    timestamp = now()
+    name = f"Carport-Entwurf #{design_id}"
+    design = CadAiDesign(title=name, source_design_pk=design_id, created_at=timestamp)
+    session.add(design)
+    session.flush()
+    add_pair(session, design.id, f"{name} als freies Modell übernehmen.", f"{name} als freies Modell übernommen.",
+             parts, timestamp)
+    return design.id
+
+
+def add_pair(session: Session, design_id: int, text: str, reply: str, parts: list[dict], timestamp: datetime, **answer) -> None:
+    """Nutzernachricht und Antwort anlegen. `answer`: model_id und Token, wenn eine KI geantwortet hat."""
+    session.add(CadAiMessage(design_pk=design_id, role=ROLE_USER, text=text, created_at=timestamp))
+    session.flush()  # erst die Frage, dann die Antwort: Die Nummern geben die Reihenfolge vor.
+    session.add(CadAiMessage(
+        design_pk=design_id, role=ROLE_ASSISTANT, text=reply,
+        parts_json=json.dumps(parts, ensure_ascii=False) if parts else None, created_at=timestamp, **answer,
+    ))
+    session.flush()
+
+
 def get_design(session: Session, design_id: int) -> CadAiDesign | None:
     return session.get(CadAiDesign, design_id)
 
@@ -134,6 +160,7 @@ def design_response(session: Session, design: CadAiDesign) -> dict:
         "id": design.id,
         "title": design.title,
         "created_at": design.created_at.isoformat(),
+        "source_design_id": design.source_design_pk,
         "messages": [
             {
                 "id": message.id, "role": message.role, "text": message.text,
@@ -191,13 +218,7 @@ def send_message(session: Session, design: CadAiDesign, text: str, model_id: str
     if last_message_id(session, design_id) != last_id:
         session.rollback()
         return 409, {"errors": [problem(None, "conversation_changed", "Das Gespräch wurde inzwischen an anderer Stelle fortgesetzt. Bitte prüfen Sie den neuen Stand und senden Sie Ihre Nachricht erneut.")]}
-    timestamp = now()
-    session.add(CadAiMessage(design_pk=design_id, role=ROLE_USER, text=text, created_at=timestamp))
-    session.flush()  # erst die Frage, dann die Antwort: Die Nummern geben die Reihenfolge vor.
-    session.add(CadAiMessage(
-        design_pk=design_id, role=ROLE_ASSISTANT, text=answer["nachricht"],
-        parts_json=json.dumps(answer["teile"], ensure_ascii=False) if answer["teile"] else None,
-        model_id=entry["id"], input_tokens=sent, output_tokens=received, created_at=timestamp,
-    ))
+    add_pair(session, design_id, text, answer["nachricht"], answer["teile"], now(),
+             model_id=entry["id"], input_tokens=sent, output_tokens=received)
     session.commit()
     return 200, design_response(session, get_design(session, design_id))

@@ -4,7 +4,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from timbertalk_cad.cad import adapter, run_job
 from timbertalk_cad.errors import problem
@@ -12,7 +12,9 @@ from timbertalk_cad.settings import get_settings
 from timbertalk_cad.features.builds import (
     BUILD_OUTPUTS, build_summary, file_of_build, read_build, store_build,
 )
-from timbertalk_cad.features.designs.models import SOURCE_DEFAULT, SOURCE_USER, CadAnswer, CadDesign
+from timbertalk_cad.features.designs.models import (
+    DECISION_FORM, SOURCE_DEFAULT, SOURCE_USER, CadAnswer, CadDesign, CadDesignChange,
+)
 from timbertalk_cad.features.designs.rules import evaluate, show, term
 from timbertalk_cad.features.templates.models import CadTemplate
 from timbertalk_cad.features.templates.service import current_template, load_tree
@@ -98,6 +100,8 @@ def put_answers(session: Session, design: CadDesign, answers: dict, confirmation
     """
     tree = design_tree(session, design)
     nodes = {node["id"]: node for node in tree["nodes"]}
+    pk_to_id = {node["pk"]: node["id"] for node in tree["nodes"]}
+    stored = {pk_to_id[a.decision_pk]: a for a in stored_answers(session, design)}
     request_errors = []
     new_values: dict[str, str] = {}
 
@@ -108,9 +112,9 @@ def put_answers(session: Session, design: CadDesign, answers: dict, confirmation
         elif raw is None:
             continue
         elif not node["asked"]:
-            default = coerce_value(node["type"], node["default"])
+            current = text_to_value(node, stored[node_id].value_text)
             request_errors.append(
-                problem(node_id, "not_asked", f"{term(node)} wird nicht abgefragt; es gilt der Standardwert {show(node, default)}.")
+                problem(node_id, "not_asked", f"{term(node)} wird nicht abgefragt; es gilt {show(node, current)}.")
             )
         else:
             new_values[node_id] = raw_to_text(node, raw)
@@ -119,8 +123,8 @@ def put_answers(session: Session, design: CadDesign, answers: dict, confirmation
             request_errors.append(problem(node_id, "unknown_node", f"Die Frage „{node_id}“ gibt es in diesem Fragebogen nicht."))
 
     timestamp = now()
-    pk_to_id = {node["pk"]: node["id"] for node in tree["nodes"]}
-    existing = {pk_to_id[a.decision_pk]: a for a in stored_answers(session, design) if a.source == SOURCE_USER}
+    # Entscheidend ist, ob gefragt wird, nicht die Quelle: Auch die KI ändert gefragte Antworten.
+    existing = {node_id: answer for node_id, answer in stored.items() if nodes[node_id]["asked"]}
     changed = set(existing) != set(new_values)
     for node_id, answer in existing.items():
         if node_id not in new_values:
@@ -133,6 +137,8 @@ def put_answers(session: Session, design: CadDesign, answers: dict, confirmation
         if node_id in existing and answer.value_text == text and answer.confirmed == confirmed:
             continue
         changed = True
+        if answer.value_text != text:
+            answer.source = SOURCE_USER
         answer.value_text = text
         answer.confirmed = confirmed
         answer.updated_at = timestamp
@@ -163,12 +169,17 @@ def design_response(session: Session, design: CadDesign) -> dict:
     tree = design_tree(session, design)
     nodes_by_pk = {node["pk"]: node for node in tree["nodes"]}
     order = {node["id"]: node["order"] for node in tree["nodes"]}
-    answers, fixed_values, confirmations = {}, {}, []
+    answers, fixed_values, changed_fixed_values, confirmations = {}, {}, [], []
     for answer in sorted(stored_answers(session, design), key=lambda a: order[nodes_by_pk[a.decision_pk]["id"]]):
         node = nodes_by_pk[answer.decision_pk]
         value = text_to_value(node, answer.value_text)
-        if answer.source == SOURCE_DEFAULT:
+        if not node["asked"]:
             fixed_values[node["id"]] = value
+            default = coerce_value(node["type"], node["default"])
+            if value != default:
+                changed_fixed_values.append({
+                    "node": node["id"], "term": term(node), "value": show(node, value), "default": show(node, default),
+                })
         else:
             answers[node["id"]] = value
             if answer.confirmed:
@@ -184,8 +195,50 @@ def design_response(session: Session, design: CadDesign) -> dict:
         "answers": answers,
         "confirmations": confirmations,
         "fixed_values": fixed_values,
+        "changed_fixed_values": changed_fixed_values,
+        "last_change": change_summary(tree, design, last_change(session, design)),
         **check_design(session, design, tree),
         "build": build_summary(build) if build is not None else None,
+    }
+
+
+def last_change(session: Session, design: CadDesign) -> CadDesignChange | None:
+    """Letzte Änderung am Fragebogen, None, wenn es keine gibt oder sie schon rückgängig gemacht ist."""
+    change = session.exec(
+        select(CadDesignChange)
+        .where(CadDesignChange.design_pk == design.id, CadDesignChange.decision == DECISION_FORM)
+        .order_by(col(CadDesignChange.id).desc())
+    ).first()
+    return change if change and change.undone_at is None else None
+
+
+def is_unchanged_since(design: CadDesign, change: CadDesignChange) -> bool:
+    # SQLite gibt Zeiten ohne Zeitzone zurück.
+    return design.updated_at.replace(tzinfo=None) == change.created_at.replace(tzinfo=None)
+
+
+def changed_values(tree: dict, before: dict, after: dict) -> list[dict]:
+    """Alte und neue Werte als Text. Gleichlautende Zeilen (beide Pfostenmaße) nur einmal."""
+    rows = []
+    for node in tree["nodes"]:
+        if node["id"] not in after:
+            continue
+        old, new = (show(node, text_to_value(node, values[node["id"]]["value"])) if values[node["id"]] else None
+                    for values in (before, after))
+        row = {"term": term(node), "before": old, "after": new}
+        if row not in rows:
+            rows.append(row)
+    return rows
+
+
+def change_summary(tree: dict, design: CadDesign, change: CadDesignChange | None) -> dict | None:
+    if change is None:
+        return None
+    return {
+        "id": change.id, "text": change.text, "part": change.part_name, "message": change.message,
+        "created_at": change.created_at.isoformat(),
+        "values": changed_values(tree, json.loads(change.before_json), json.loads(change.after_json)),
+        "can_undo": is_unchanged_since(design, change),
     }
 
 
@@ -226,6 +279,14 @@ def outer_limit_checks(answers: dict, kennwerte: dict) -> list[dict]:
     return checks
 
 
+def cad_params(tree: dict, answers: dict, visible_nodes: list[str]) -> dict:
+    """`params` für job.json aus den Werten je Knoten. Unsichtbare Antworten zählen nicht."""
+    return {
+        node["cad_alias"]: answers[node["id"]] for node in tree["nodes"]
+        if node.get("cad_alias") and node["id"] in answers and (not node["asked"] or node["id"] in visible_nodes)
+    }
+
+
 def build_design(session: Session, design: CadDesign) -> tuple[int, dict]:
     tree = design_tree(session, design)
     data = design_response(session, design)
@@ -234,16 +295,11 @@ def build_design(session: Session, design: CadDesign) -> tuple[int, dict]:
         return 409, {"errors": errors}
 
     answers = {**data["fixed_values"], **{key: data["answers"][key] for key in data["visible_nodes"] if key in data["answers"]}}
-    params = {}
-    for node in tree["nodes"]:
-        if node.get("cad_alias") and node["id"] in answers:
-            params[node["cad_alias"]] = answers[node["id"]]
-
     directory = build_directory(design)
     job = {
         "job_version": run_job.JOB_VERSION, "design_id": design.id,
         "template": design.template_id, "template_revision": design.template_revision,
-        "params": params, "outputs": list(BUILD_OUTPUTS), "out_dir": str(directory),
+        "params": cad_params(tree, answers, data["visible_nodes"]), "outputs": list(BUILD_OUTPUTS), "out_dir": str(directory),
     }
     # SQLite-Lesetransaktion vor dem separaten FreeCAD-Prozess beenden.
     session.rollback()
