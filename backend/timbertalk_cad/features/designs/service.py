@@ -197,6 +197,7 @@ def design_response(session: Session, design: CadDesign) -> dict:
         "template_id": design.template_id,
         "template_revision": design.template_revision,
         "status": design.status,
+        "project_code": design.project_code,
         "created_at": design.created_at.isoformat(),
         "updated_at": design.updated_at.isoformat(),
         "answers": answers,

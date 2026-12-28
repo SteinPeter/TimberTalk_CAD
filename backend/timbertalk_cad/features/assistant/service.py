@@ -170,6 +170,7 @@ def design_response(session: Session, design: CadAiDesign) -> dict:
         "title": design.title,
         "created_at": design.created_at.isoformat(),
         "source_design_id": design.source_design_pk,
+        "project_code": design.project_code,
         "messages": [
             {
                 "id": message.id, "role": message.role, "text": message.text,
