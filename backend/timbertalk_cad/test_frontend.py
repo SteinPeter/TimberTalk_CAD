@@ -8,7 +8,7 @@ import pytest
 from timbertalk_cad.cad.export_glb import WOOD_MATERIAL
 from timbertalk_cad.features.builds import FILE_KINDS
 
-SCRIPTS = ("/gemeinsam.js", "/glb.js", "/bauteile.js", "/app.js", "/ki.js")
+SCRIPTS = ("/gemeinsam.js", "/glb.js", "/bauteile.js", "/app.js", "/ki.js", "/verbrauch.js")
 
 
 def test_configurator_assets_are_served(client):
@@ -27,6 +27,7 @@ def test_configurator_assets_are_served(client):
     ("/app.js", {"build-button", "answers-form"}),
     ("/ki.js", {"ki-send", "ki-messages", "ki-rebuild"}),
     ("/bauteile.js", {"part-select", "edit-form", "change-send"}),
+    ("/verbrauch.js", {"usage", "usage-rows", "usage-send", "usage-preview-text"}),
 ])
 def test_scripts_use_only_existing_elements(client, path, expected):
     page = client.get("/").text
@@ -66,6 +67,7 @@ def test_every_built_file_has_a_download(client):
 
 
 def test_mobile_labels_match_table_header(client):
-    header = re.findall(r'<th scope="col">([^<]+)</th>', client.get("/").text)
+    table = client.get("/").text.split('<table class="bom">')[1].split("</table>")[0]
+    header = re.findall(r'<th scope="col">([^<]+)</th>', table)
     labels = re.findall(r'nth-child\((\d)\)::before \{ content: "([^"]+)"', client.get("/styles.css").text)
     assert [(int(number), label) for number, label in labels] == list(enumerate(header, start=1))[1:]

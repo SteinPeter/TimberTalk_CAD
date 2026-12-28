@@ -698,6 +698,7 @@ source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "openai" },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
@@ -716,6 +717,7 @@ requires-dist = [
     { name = "anthropic", specifier = ">=2.25,<3" },
     { name = "fastapi" },
     { name = "httpx", marker = "extra == 'dev'" },
+    { name = "httpx2", specifier = ">=2.18,<3" },
     { name = "openai", specifier = ">=3.76,<4" },
     { name = "pydantic-settings" },
     { name = "pytest", marker = "extra == 'dev'" },

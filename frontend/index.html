@@ -11,6 +11,7 @@
   <script type="module" src="/bauteile.js"></script>
   <script type="module" src="/app.js"></script>
   <script type="module" src="/ki.js"></script>
+  <script type="module" src="/verbrauch.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -165,6 +166,24 @@
       </div>
       <h3>Dateien herunterladen</h3>
       <div class="actions" id="downloads"></div>
+    </section>
+
+    <section class="panel result-panel" id="usage" aria-labelledby="usage-title" hidden>
+      <div class="section-heading"><div><h2 id="usage-title">KI-Verbrauch</h2></div><span class="pill" id="usage-badge"></span></div>
+      <p class="muted small">TimberTalk meldet der Uni nur Token-Zahlen, Name der KI, Tag und den Code, nie den Namen des Projekts.</p>
+      <div class="table-frame">
+        <table class="usage">
+          <thead><tr id="usage-head"><th scope="col">Projekt</th><th scope="col">Code</th><th scope="col">Gesendet</th><th scope="col">Erhalten</th><th scope="col">Summe</th><th scope="col">Meldung</th></tr></thead>
+          <tbody id="usage-rows"></tbody>
+        </table>
+      </div>
+      <h3>Übertragung an die Uni</h3>
+      <p class="small" id="usage-transfer" role="status"></p>
+      <button type="button" class="button secondary" id="usage-send">Jetzt übertragen</button>
+      <details class="usage-preview" id="usage-preview">
+        <summary id="usage-preview-title">Das wird übertragen</summary>
+        <pre id="usage-preview-text" tabindex="0" aria-labelledby="usage-preview-title" role="region"></pre>
+      </details>
     </section>
     <footer>TimberTalk CAD · Studienprojekt der TU Berlin · Kein Tragfähigkeitsnachweis</footer>
   </main>

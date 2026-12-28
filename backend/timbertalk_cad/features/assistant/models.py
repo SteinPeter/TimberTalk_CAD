@@ -1,4 +1,4 @@
-"""Tabellen für freie Modelle und ihr Gespräch. Schema: migrations/0002 und 0003."""
+"""Tabellen für freie Modelle und ihr Gespräch. Schema: migrations/0002 bis 0004."""
 
 from datetime import datetime
 
@@ -15,6 +15,8 @@ class CadAiDesign(SQLModel, table=True):
     title: str = ""
     # Carport-Entwurf, aus dem das Modell übernommen wurde.
     source_design_pk: int | None = Field(default=None, foreign_key="cad_design.id")
+    # Wie bei CadDesign; ein übernommenes Modell hat den Code seines Carports.
+    project_code: str | None = None
     created_at: datetime
 
 

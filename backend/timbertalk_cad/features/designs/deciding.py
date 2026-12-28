@@ -12,6 +12,7 @@ from timbertalk_cad.features.assistant.decision import DECISION_SCHEMA, parse_de
 from timbertalk_cad.features.designs import changes, service
 from timbertalk_cad.features.designs.models import DECISION_FORM, DECISION_FREE, CadDesign, CadDesignChange
 from timbertalk_cad.features.designs.rules import term
+from timbertalk_cad.features.usage import recording
 
 SYSTEM_FILE = Path(asking.__file__).resolve().parent / "systemtext_carport.md"
 MAX_HISTORY = 10
@@ -102,14 +103,15 @@ def change_design(session: Session, design: CadDesign, text: str, model_id: str,
             problems = ["Dieser Carport lässt sich nicht als freies Modell übernehmen.", *too_big]
         return (None, problems) if problems else ({**answer, "values": values}, [])
 
-    seen = design.updated_at
+    design_id, seen = design.id, design.updated_at
     try:
         entry = providers.find_model(model_id)
         messages = question(session, design, tree, build, text, part)
         # Lesetransaktion beenden: Die KI braucht bis zu vier Minuten.
         session.rollback()
         answer, sent, received = asking.ask(
-            entry, messages, system_file=SYSTEM_FILE, schema=DECISION_SCHEMA, parse=parse, invalid_text=INVALID_TEXT)
+            entry, messages, system_file=SYSTEM_FILE, schema=DECISION_SCHEMA, parse=parse, invalid_text=INVALID_TEXT,
+            on_usage=recording.recorder(CadDesign, design_id))
     except providers.AiError as error:
         return error.status, {"errors": [problem(None, error.code, error.meldung)]}
     return changes.save_change(

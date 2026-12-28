@@ -11,6 +11,7 @@ dependencies = [
     "uvicorn",
     "anthropic>=2.25,<3",
     "openai>=3.76,<4",
+    "httpx2>=2.18,<3",
 ]
 
 [project.optional-dependencies]

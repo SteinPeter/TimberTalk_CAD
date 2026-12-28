@@ -2,6 +2,7 @@
 
 import logging
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from timbertalk_cad.features.assistant import providers
@@ -31,11 +32,13 @@ def _correction(text: str, problems: list[str]) -> list[dict]:
 
 
 def ask(entry: dict, messages: list[dict], clock=time.monotonic, *, system_file: Path = SYSTEM_FILE,
-        schema: dict = SCHEMA, parse=parse_answer, invalid_text: str = INVALID_TEXT) -> tuple[dict, int, int]:
+        schema: dict = SCHEMA, parse=parse_answer, invalid_text: str = INVALID_TEXT,
+        on_usage: Callable[[str, int, int], None] | None = None) -> tuple[dict, int, int]:
     """Fragt die KI, bis die Antwort gültig ist. Ergebnis: (Antwort, gesendete, erhaltene Token).
 
     Voreingestellt ist das freie Modell. Der Carport übergibt eigenen Systemtext, Schema und
     Prüfung: parse(text) → (Antwort, []) oder (None, Verstöße).
+    on_usage(Modellname, gesendet, erhalten) erfährt jeden einzelnen Aufruf, auch verworfene.
     """
     system = system_file.read_text(encoding="utf-8")
     deadline = clock() + TOTAL_SECONDS
@@ -49,6 +52,8 @@ def ask(entry: dict, messages: list[dict], clock=time.monotonic, *, system_file:
             reply = providers.call_model(entry, system, conversation, rest, schema)
             sent += reply["input_tokens"]
             received += reply["output_tokens"]
+            if on_usage:
+                on_usage(entry["model"], reply["input_tokens"], reply["output_tokens"])
             if reply["outcome"] == providers.REFUSED:
                 raise AiError(422, "ai_refused", "Die KI hat die Anfrage abgelehnt. Bitte formulieren Sie sie anders.")
             if reply["outcome"] == providers.TOO_LONG:

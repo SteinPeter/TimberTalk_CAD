@@ -1,4 +1,4 @@
-"""Tabellen für Entwürfe, Antworten und Änderungen. Schema: migrations/0001 und 0003."""
+"""Tabellen für Entwürfe, Antworten und Änderungen. Schema: migrations/0001, 0003 und 0004."""
 
 from datetime import datetime
 
@@ -27,6 +27,8 @@ class CadDesign(SQLModel, table=True):
     status: str = STATUS_DRAFT
     # Projekt von Team A, bewusst ohne Fremdschlüssel (kommt mit B5).
     project_id: int | None = None
+    # Code, unter dem der Uni-Server das Projekt sieht (usage/recording.py). Leer vor der ersten KI-Anfrage.
+    project_code: str | None = None
     created_at: datetime
     updated_at: datetime
 

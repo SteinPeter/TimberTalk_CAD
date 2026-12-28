@@ -61,6 +61,11 @@ def code(response) -> str:
     return error["code"]
 
 
+def without_code(design: dict) -> dict:
+    """Der Projektcode entsteht mit der ersten KI-Anfrage, sonst bleibt der Entwurf gleich."""
+    return {key: value for key, value in design.items() if key != "project_code"}
+
+
 def rows(db_file) -> int:
     with sqlite3.connect(db_file) as connection:
         return connection.execute("SELECT count(*) FROM cad_design_change").fetchone()[0]
@@ -138,13 +143,13 @@ def test_not_asked_values_reach_the_build(client, ai, fake_build):
 ])
 def test_invalid_decision_is_corrected_or_not_saved(client, ai, fake_build, db_file, bad, message):
     url = built_design(client)
-    before = client.get(url).json()
+    before = without_code(client.get(url).json())
 
     ai.replies = [bad] * 3
     response = change(client, url)
     assert (response.status_code, code(response)) == (422, "ai_answer_invalid")
     assert "Bauteilliste" not in response.text
-    assert client.get(url).json() == before and rows(db_file) == 0
+    assert without_code(client.get(url).json()) == before and rows(db_file) == 0
 
     ai.replies = [bad, decision(roof_pitch="10")]
     assert change(client, url).status_code == 200
@@ -164,13 +169,13 @@ def test_two_spaces_wait_for_confirmation(client, ai, fake_build):
 
 def test_free_model_starts_with_the_carport(client, ai, fake_build):
     url = built_design(client)
-    before = client.get(url).json()
+    before = without_code(client.get(url).json())
     ai.replies = [decision("freies_modell", "Das geht nur als freies Modell.")]
 
     data = change(client, url, "Nur dieser Sparren soll 50 cm länger sein").json()
 
     assert (data["decision"], data["ai_design_id"], data["values"]) == ("freies_modell", 1, [])
-    assert client.get(url).json() == before
+    assert without_code(client.get(url).json()) == before
     with sqlite3.connect(service.get_settings().db_path) as connection:
         [(stored,)] = connection.execute("SELECT parts_json FROM cad_ai_message WHERE parts_json IS NOT NULL").fetchall()
     assert json.loads(stored) == [{key: part[key] for key in part if key != "laenge_mm"} for part in PARTS]
