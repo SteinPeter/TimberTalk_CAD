@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from timbertalk_cad.cad import adapter, run_job
 from timbertalk_cad.errors import problem
-from timbertalk_cad.features.assistant import asking, providers
+from timbertalk_cad.features.assistant import asking, editing, providers
 from timbertalk_cad.features.assistant.answer import is_storable
 from timbertalk_cad.features.assistant.models import ROLE_ASSISTANT, ROLE_USER, CadAiDesign, CadAiMessage
 from timbertalk_cad.features.builds import BUILD_OUTPUTS, build_summary, file_of_build, read_build, store_build
@@ -156,6 +156,14 @@ def design_response(session: Session, design: CadAiDesign) -> dict:
     labels = {entry["id"]: entry["label"] for entry in providers.load_models()}
     version = latest_version(messages)
     build = load_build(version) if version else None
+    counts, differences, previous = {}, {}, None
+    for message in messages:
+        if message.parts_json:
+            parts = json.loads(message.parts_json)
+            counts[message.id] = len(parts)
+            if previous is not None:
+                differences[message.id] = editing.compare_parts(previous, parts)
+            previous = parts
     return {
         "id": design.id,
         "title": design.title,
@@ -166,7 +174,9 @@ def design_response(session: Session, design: CadAiDesign) -> dict:
                 "id": message.id, "role": message.role, "text": message.text,
                 "model_id": message.model_id, "model_label": labels.get(message.model_id, message.model_id),
                 # Zahl der Bauteile dieser Version, null ohne Bauteile.
-                "part_count": len(json.loads(message.parts_json)) if message.parts_json else None,
+                "part_count": counts.get(message.id),
+                # Unterschied zur vorigen Version, null bei der ersten und ohne Bauteile.
+                "difference": differences.get(message.id),
             }
             for message in messages
         ],
@@ -176,10 +186,12 @@ def design_response(session: Session, design: CadAiDesign) -> dict:
     }
 
 
-def ai_messages(messages: list[CadAiMessage], text: str) -> list[dict]:
+def ai_messages(messages: list[CadAiMessage], text: str, part: dict | None = None) -> list[dict]:
     """Verlauf nur als Text, dazu die neue Nachricht mit aktuellem Stand und offenen Hinweisen."""
     history = [{"role": message.role, "content": message.text} for message in messages[-MAX_HISTORY:]]
     content = text
+    if part:
+        content += f"\n\nAngeklicktes Bauteil (JSON):\n{json.dumps(part, ensure_ascii=False)}"
     version = latest_version(messages)
     if version:
         content += f"\n\nAktueller Stand der Bauteile (JSON):\n{version.parts_json}"
@@ -204,7 +216,37 @@ def part_unknown(name: str) -> dict:
     return problem(None, "part_unknown", f"Das Bauteil „{name}“ gibt es im aktuellen Modell nicht.")
 
 
-def send_message(session: Session, design: CadAiDesign, text: str, model_id: str) -> tuple[int, dict]:
+def wish(text: str, part_name: str | None) -> str:
+    """So steht ein Wunsch im Gespräch."""
+    return f"Zu {part_name}: {text}" if part_name else text
+
+
+def find_part(messages: list[CadAiMessage], name: str) -> dict | None:
+    """Bauteil der neuesten Version."""
+    version = latest_version(messages)
+    parts = json.loads(version.parts_json) if version else []
+    return next((part for part in parts if part["name"] == name), None)
+
+
+def edit_design(session: Session, design: CadAiDesign, part_name: str, scope: str, changes: dict, delete: bool) -> tuple[int, dict]:
+    """Direkte Änderung ohne KI: neue Version mit 0 Token. Baut nicht."""
+    # Das UPDATE zuerst: Ab hier warten andere Schreiber, der gelesene Stand bleibt der neueste.
+    session.exec(update(CadAiDesign).where(CadAiDesign.id == design.id).values(title=CadAiDesign.title))
+    messages = load_messages(session, design.id)
+    part = find_part(messages, part_name)
+    if part is None:
+        session.rollback()
+        return 422, {"errors": [part_unknown(part_name)]}
+    parts, problems = editing.edit_parts(json.loads(latest_version(messages).parts_json), part_name, scope, changes, delete)
+    if problems:
+        session.rollback()
+        return 422, {"errors": [problem(None, "edit_invalid", text) for text in problems]}
+    add_pair(session, design.id, editing.describe_edit(part, scope, changes, delete), "Direkt geändert, ohne KI.", parts, now())
+    session.commit()
+    return 200, design_response(session, design)
+
+
+def send_message(session: Session, design: CadAiDesign, text: str, model_id: str, part_name: str | None = None) -> tuple[int, dict]:
     """Fragt die KI und speichert Nachricht und Antwort zusammen. Baut nicht."""
     text = text.strip()
     invalid = text_problem(text)
@@ -215,7 +257,11 @@ def send_message(session: Session, design: CadAiDesign, text: str, model_id: str
         entry = providers.find_model(model_id)
         messages = load_messages(session, design_id)
         last_id = messages[-1].id if messages else None
-        question = ai_messages(messages, text)
+        part = find_part(messages, part_name) if part_name is not None else None
+        if part_name is not None and part is None:
+            return 422, {"errors": [part_unknown(part_name)]}
+        text = wish(text, part_name)
+        question = ai_messages(messages, text, part)
         # Lesetransaktion beenden: Die KI braucht bis zu vier Minuten.
         session.rollback()
         answer, sent, received = asking.ask(entry, question)

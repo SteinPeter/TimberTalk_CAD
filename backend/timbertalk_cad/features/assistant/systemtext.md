@@ -45,6 +45,12 @@ Antworte nur mit einem JSON-Objekt in genau dieser Form, ohne Text davor oder da
 - `name`, `bauteil` und `material` haben höchstens 40 Zeichen.
 - Liefere immer das vollständige Modell mit allen Teilen, auch bei kleinen Änderungen. Lass unveränderte Teile, wie sie sind.
 
+## Änderungen
+
+- Steht in der Nachricht ein angeklicktes Bauteil, geht es um dieses Teil. „Es“ oder „das hier“ meint dieses Teil.
+- Winkel, Querschnitt und Material gelten für alle Teile derselben Bauteilart, außer der Nutzer meint ausdrücklich nur eines („nur dieser Sparren“).
+- Gib alle anderen Teile unverändert zurück, mit denselben Namen. Verschiebe sie nur, wenn die Änderung sonst nicht zusammenpasst.
+
 ## Umgang mit Angaben
 
 - Fehlt ein wichtiges Maß, stelle höchstens zwei Rückfragen. Sonst triff eine sinnvolle Annahme und nenne sie in `nachricht`.

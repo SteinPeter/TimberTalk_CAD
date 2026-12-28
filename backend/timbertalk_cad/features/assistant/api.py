@@ -1,5 +1,7 @@
 """Endpunkte für freie Modelle mit KI. Nur Service-Aufrufe, keine Logik."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -17,6 +19,18 @@ class MessageCreate(BaseModel):
     text: str
     # ID aus GET /ai/models
     model: str
+    # Name eines Bauteils der neuesten Version oder null
+    teil: str | None = None
+
+
+class PartEdit(BaseModel):
+    teil: str
+    umfang: Literal["teil", "bauteilart"] = "teil"
+    # Nicht genannte Felder bleiben, wie sie sind.
+    breite_mm: int | None = None
+    hoehe_mm: int | None = None
+    material: str | None = None
+    loeschen: bool = False
 
 
 def design_not_found(design_id: int):
@@ -56,7 +70,19 @@ def send_message(design_id: int, body: MessageCreate, session: Session | None = 
     design = service.get_design(session, design_id)
     if design is None:
         return design_not_found(design_id)
-    status, payload = service.send_message(session, design, body.text, body.model)
+    status, payload = service.send_message(session, design, body.text, body.model, body.teil)
+    return payload if status == 200 else error_response(status, *payload["errors"])
+
+
+@router.post("/designs/{design_id}/edits")
+def edit_design(design_id: int, body: PartEdit, session: Session | None = Depends(get_session)):
+    if session is None:
+        return database_missing()
+    design = service.get_design(session, design_id)
+    if design is None:
+        return design_not_found(design_id)
+    changes = body.model_dump(include={"breite_mm", "hoehe_mm", "material"}, exclude_none=True)
+    status, payload = service.edit_design(session, design, body.teil, body.umfang, changes, body.loeschen)
     return payload if status == 200 else error_response(status, *payload["errors"])
 
 

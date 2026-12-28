@@ -151,7 +151,7 @@ def compare_parts(parts, seconds=HINT_SECONDS, clock=time.monotonic):
     return loose, overlapping, complete
 
 
-def _listing(items):
+def listing(items):
     """Höchstens 10 Einträge nennen, danach „und n weitere“."""
     text = ", ".join(items[:MAX_NAMED])
     rest = len(items) - MAX_NAMED
@@ -166,13 +166,13 @@ def make_hints(parts):
         loose, overlapping, complete = [], [], False
     unknown = "{} nicht für alle Bauteile geprüft werden."
     if loose and complete:
-        connected = _check("bauteile_verbunden", False, "Ohne Verbindung zum übrigen Modell: {}.".format(_listing(loose)))
+        connected = _check("bauteile_verbunden", False, "Ohne Verbindung zum übrigen Modell: {}.".format(listing(loose)))
     elif not complete:
         connected = _check("bauteile_verbunden", False, unknown.format("Ob alles verbunden ist, konnte"))
     else:
         connected = _check("bauteile_verbunden", True, "Alle Bauteile sind miteinander verbunden.")
     if overlapping:
-        pairs = _listing(["{} mit {}".format(*pair) for pair in overlapping])
+        pairs = listing(["{} mit {}".format(*pair) for pair in overlapping])
         separate = _check("keine_durchdringung", False, "Diese Bauteile stecken ineinander: {}.".format(pairs))
     elif not complete:
         separate = _check("keine_durchdringung", False, unknown.format("Ob Bauteile ineinanderstecken, konnte"))
@@ -188,7 +188,7 @@ def read_model(doc, expected_count):
         problems.append("Im Modell stehen {} Bauteile, erwartet sind {}.".format(len(parts), expected_count))
     wrong = volume_mismatches(parts)
     if wrong:
-        problems.append("CAD-Volumen passt nicht zu den Bauteilmaßen bei: {}.".format(_listing(wrong)))
+        problems.append("CAD-Volumen passt nicht zu den Bauteilmaßen bei: {}.".format(listing(wrong)))
     errors = [{"code": "bom_mismatch", "meldung": problem} for problem in problems]
     if errors:
         return parts, group_rows(parts), {}, [], errors

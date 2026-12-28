@@ -40,10 +40,6 @@ def describe_nodes(tree: dict, stored: dict[str, dict], visible_nodes: list[str]
     return result
 
 
-def wish(text: str, part_name: str | None) -> str:
-    return f"Zu {part_name}: {text}" if part_name else text
-
-
 def history(session: Session, design: CadDesign) -> list[dict]:
     """Die letzten Änderungen als Paare aus Nutzer und Antwort."""
     rows = session.exec(
@@ -53,7 +49,7 @@ def history(session: Session, design: CadDesign) -> list[dict]:
     messages = []
     for change in reversed(rows):
         note = " (Vom Nutzer rückgängig gemacht.)" if change.undone_at else ""
-        messages += [{"role": "user", "content": wish(change.text, change.part_name)},
+        messages += [{"role": "user", "content": assistant.wish(change.text, change.part_name)},
                      {"role": "assistant", "content": change.message + note}]
     return messages
 
@@ -64,7 +60,7 @@ def question(session: Session, design: CadDesign, tree: dict, build: dict, text:
         return json.dumps(value, ensure_ascii=False)
 
     visible = service.check_design(session, design, tree)["visible_nodes"]
-    lines = [wish(text, part["name"] if part else None)]
+    lines = [assistant.wish(text, part["name"] if part else None)]
     if part:
         shown = {key: part[key] for key in ("name", "bauteil", "material", "breite_mm", "hoehe_mm", "laenge_mm")}
         lines.append(f"Angeklicktes Bauteil (JSON):\n{as_json(shown)}")
