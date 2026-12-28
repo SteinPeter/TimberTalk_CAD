@@ -6,7 +6,7 @@ Modul B (LLM-CAD) lässt eine KI die Fragen eines Entscheidungsbaums aus der Dat
 - Die API ruft nur den Service auf. Logik steht in `service.py` als normale Funktionen.
 - Geld und Mengen sind `Decimal`, nie `float`.
 - Kein Feature ohne Test und Steckbrief (`docs/features/`).
-- Die KI liefert Daten, der Code baut: Beim Fragebogen liefert die KI nur Antworten auf Knoten aus der Datenbank, beim freien Modell nur eine Bauteilliste. Von der KI geschriebener Code wird nie ausgeführt. Geometrie und Stückliste entstehen nur in den FreeCAD-Bauskripten unter `cad/`. Die Stückliste wird aus den Bauteilen des gebauten Modells gelesen, nie separat berechnet.
+- Die KI liefert Daten, der Code baut: Beim Fragebogen liefert die KI nur Antworten auf Knoten aus der Datenbank (auf ausdrücklichen Wunsch auch auf nicht gefragte, `asked: false`), beim freien Modell nur eine Bauteilliste. Von der KI geschriebener Code wird nie ausgeführt. Geometrie und Stückliste entstehen nur in den FreeCAD-Bauskripten unter `cad/`. Die Stückliste wird aus den Bauteilen des gebauten Modells gelesen, nie separat berechnet.
 - FreeCAD wird nie in den Webserver importiert. Es läuft als eigener Prozess (`freecadcmd`) mit Zeitlimit; Austausch nur über `job.json`/`result.json` (`docs/schnittstellen.md`).
 - Die CAD-Vorlage wird nie überschrieben. Jeder Entwurf bekommt einen eigenen Ordner `data/designs/<id>/`.
 - Tests, die FreeCAD brauchen, tragen `@pytest.mark.freecad`.

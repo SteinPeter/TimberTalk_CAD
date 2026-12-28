@@ -27,7 +27,14 @@ Antworten der API und Fehlercodes: `docs/schnittstellen.md`, Abschnitt 3. `GET /
 
 Ist ein Entwurf vollständig und baubar, startet „Modell bauen“ den FreeCAD-Lauf (bis zu 120 s). Danach zeigt die Seite das echte 3D-Modell, Hinweise (z. B. überschrittene Außenmaße), die Stückliste und vier Downloads (PDF, CSV, FCStd, GLB). Die Entwurfsnummer steht als `?entwurf=<id>` in der Adresse, deshalb bleibt der Entwurf beim Neuladen erhalten.
 
-Über den Umschalter oben kommt man zum zweiten Bereich „Freies Modell mit KI“ (`?modell=<id>`). Skripte: `app.js` (Fragebogen), `ki.js` (freies Modell), `gemeinsam.js` (Anfragen, 3D-Ansicht, Stückliste, Downloads). Es sind ES-Module ohne Build-Schritt.
+Über den Umschalter oben kommt man zum zweiten Bereich „Freies Modell mit KI“ (`?modell=<id>`). Skripte: `app.js` (Fragebogen), `ki.js` (freies Modell), `bauteile.js` (Bauteil auswählen, ausblenden, ändern), `glb.js` (Bauteile aus der GLB-Datei weglassen), `gemeinsam.js` (Anfragen, 3D-Ansicht, Stückliste, Downloads). Es sind ES-Module ohne Build-Schritt.
+
+### Bauteil anklicken und ändern
+Im gebauten Modell ein Bauteil anklicken oder in der Liste „Bauteil“ wählen. Verdeckt die Dachplatte die Sparren, erst die Dachplatte wählen und „Dachplatte ausblenden“. Darunter schreibt man, was sich ändern soll:
+- **Carport:** Die KI ändert Werte des Fragebogens (gilt für den ganzen Carport, mit „Rückgängig“) oder legt ein neues freies Modell an, wenn der Fragebogen den Wunsch nicht abdeckt. Der Carport bleibt dann, wie er ist.
+- **Freies Modell:** in eigenen Worten mit KI, oder Querschnitt, Material und Löschen direkt und ohne Schlüssel.
+
+Modelle, die vor dieser Funktion gebaut wurden, einmal neu bauen. Das GLB ist nur die Anzeige: Geändert werden Antworten oder Bauteilliste, danach baut FreeCAD neu.
 
 ### Demo-Modell
 Solange der aktuelle Antwortstand eines Entwurfs nicht gebaut ist, zeigt das Frontend `frontend/demo/carport_demo.glb` (grober Carport „1 Stellplatz, 5°“, ohne Kopfbänder, nicht maßhaltig). Bei laufendem Server: http://127.0.0.1:8000/demo/carport_demo.glb (`model/gltf-binary`). Ansehen z. B. mit `<model-viewer>`, three.js oder https://gltf-viewer.donmccurdy.com/ (Datei hineinziehen).
@@ -41,7 +48,7 @@ uv run python scripts/make_demo_glb.py
 Ein Test prüft, dass die eingecheckte Datei zum Skript passt; nach einer Änderung am Skript die GLB mit einchecken.
 
 ## KI einrichten
-Der Carport-Fragebogen läuft ohne KI. Für „Freies Modell mit KI“ braucht es mindestens einen Schlüssel.
+Der Carport-Fragebogen läuft ohne KI. Für „Freies Modell mit KI“ und Änderungen in eigenen Worten braucht es mindestens einen Schlüssel.
 
 **Schlüssel eintragen:** Beim Anbieter einen API-Schlüssel anlegen und **dort ein Ausgabenlimit setzen**. Den Schlüssel in `backend/.env` eintragen (Namen siehe `.env.example`), dann die Seite neu laden:
 ```
@@ -49,11 +56,11 @@ TIMBERTALK_ANTHROPIC_API_KEY=…
 ```
 Schlüssel stehen nur in `backend/.env`, nie in `.env.example`, im Code oder in einem Issue: Das Repo ist öffentlich. Eine gesetzte Umgebungsvariable gleichen Namens geht vor, auch eine leere.
 
-**Neue KI ergänzen:** Eintrag in `backend/timbertalk_cad/features/assistant/ki_modelle.yaml`, Schlüssel in `backend/.env`. `provider: anthropic` ist für Claude, `provider: openai` für alle Anbieter mit OpenAI-kompatibler Schnittstelle, auch Ollama auf dem Uni-Rechner (Beispiel in der Datei). Was die KI gesagt bekommt, steht in `systemtext.md` daneben und lässt sich ohne Python ändern.
+**Neue KI ergänzen:** Eintrag in `backend/timbertalk_cad/features/assistant/ki_modelle.yaml`, Schlüssel in `backend/.env`. `provider: anthropic` ist für Claude, `provider: openai` für alle Anbieter mit OpenAI-kompatibler Schnittstelle, auch Ollama auf dem Uni-Rechner (Beispiel in der Datei). Was die KI gesagt bekommt, steht in `systemtext.md` (freies Modell) und `systemtext_carport.md` (Änderung am Carport) daneben und lässt sich ohne Python ändern.
 
 **Kosten:** Jede Nachricht kostet beim Anbieter Geld. Die Seite zeigt die Token je Modell, Korrekturversuche eingerechnet. Token gescheiterter Anfragen stehen nur im Protokoll des Servers. Ein Limit in Euro gibt es bei uns nicht, nur beim Anbieter.
 
-**Datenschutz:** Text, Verlauf und Bauteilliste gehen an den Anbieter der gewählten KI. Keine Kundendaten eingeben.
+**Datenschutz:** Text, Verlauf und Bauteilliste, bei Änderungen am Carport auch Antworten und Stückliste, gehen an den Anbieter der gewählten KI. Keine Kundendaten eingeben.
 
 **Nicht ins Netz stellen:** Den Server mit Schlüssel nicht mit `--host 0.0.0.0` starten. Es gibt keine Anmeldung, jeder im Netz könnte auf eure Kosten fragen.
 

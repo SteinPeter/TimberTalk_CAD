@@ -82,6 +82,7 @@ Beispiele: [`result_ok_1_stellplatz.json`](schnittstellen/beispiele/result_ok_1_
 | `freecad_version` | str | z. B. `"1.1.0"` (aus `FreeCAD.Version()`). |
 | `files` | object | Art → Dateiname relativ zu `out_dir`, nur für tatsächlich geschriebene Dateien. |
 | `bom` | list | Stücklistenzeilen, gelesen aus den Bauteilen des gebauten Modells. |
+| `parts` | list | Bauteile des gebauten Modells im Format der freien Modelle (Abschnitt 7), dazu je Teil `laenge_mm` (int). Reihenfolge wie die Materialien im GLB. Fehlt in Bauten von vor dem 28.12.2026. |
 | `kennwerte` | object | Berechnete Werte des Modells, Längen in mm (`int`), Volumen als Text. |
 | `checks` | list | Prüfungen am Modell: `{id, ok, meldung}`. Ein `ok: false` ist ein Hinweis, kein Abbruch. |
 | `errors` | list | `{code, meldung}`; `meldung` auf Deutsch, für den Zimmerer verständlich. |
@@ -96,6 +97,8 @@ Stücklistenzeile (`bom[]`), gleiche Bauteile (Bauteil, Querschnitt, Länge) sin
 | `laenge_mm` | int | `3480` (Rundung: offener Punkt 3) |
 | `anzahl` | int | `2` |
 | `volumen_m3` | str | `"0.214368"` – Summe der Zeile aus `Shape.Volume`, 6 Nachkommastellen, Punkt als Trenner. Das Backend liest es als `Decimal`. |
+
+**GLB:** Jedes Bauteil hat ein eigenes Material. Der Index des Materials ist der Index des Bauteils in `parts`. Namen im GLB sind dafür zu unsicher, FreeCAD ändert doppelte Beschriftungen.
 
 Zu `kennwerte`: `gesamthoehe_mm` (int) ist der höchste Punkt aller Bauteile über dem Boden, kaufmännisch gerundet (3428 bei 1 Stellplatz / 5°, 5506 bei 2 Stellplätzen / 25°). `null`, wenn das Modell keine Bauteile hat (dann ist `ok` immer `false`). Der Wert ist neu und optional, `job_version` bleibt `1`; ältere `result.json` ohne ihn bleiben lesbar.
 
@@ -117,7 +120,7 @@ Fehlercodes in `errors[].code`:
 | `params_invalid` | Werte passen nicht zum Modell (z. B. Breite ≤ 2 × Pfosten, Stellplätze ≠ 1/2) |
 | `build_failed` | Modell lässt sich nicht neu berechnen |
 | `bom_mismatch` | Stückliste passt nicht zum Modell (Volumen, Bauteilanzahl, unbekannte Objekte) |
-| `export_failed` | eine angeforderte Datei konnte nicht geschrieben werden |
+| `export_failed` | eine angeforderte Datei konnte nicht geschrieben oder `parts` nicht aus dem Modell gelesen werden |
 | `freecad_timeout`, `freecad_failed`, `result_missing` | nur vom Adapter: Zeitlimit, Prozess-Absturz, keine `result.json` |
 
 Rechenweg des Beispiels (1 Stellplatz, 5°, Formeln aus dem Makro v2):
@@ -179,7 +182,7 @@ Legt einen Entwurf zur aktuellen Revision an. Antwort wie bei GET /designs/{id}.
   "visible_nodes": ["intended_use", "parking_spaces", "…"],
   "errors": [ { "node": "intended_use", "code": "required_missing",
                 "meldung": "Bitte beantworten Sie noch: Wofür soll der Carport genutzt werden?" }, … ],
-  "warnings": [], "complete": false, "build": null }
+  "warnings": [], "complete": false, "build": null, "changed_fixed_values": [], "last_change": null }
 ```
 
 ### GET /designs/{id}
@@ -191,14 +194,21 @@ Wie POST, mit den gespeicherten Antworten und dem Prüfergebnis. Ungültig gespe
   "answers": { "parking_spaces": 1, "inner_width": 3200, "roof_pitch": 5, "…": "…" }, "confirmations": [],
   "fixed_values": { "roof_thickness": 70, "…": "…" },
   "visible_nodes": ["…"], "errors": [], "warnings": [], "complete": true,
-  "build": null }
+  "build": null,
+  "changed_fixed_values": [ { "node": "rafter_height", "term": "Sparrenhöhe", "value": "200 mm", "default": "160 mm" } ],
+  "last_change": { "id": 3, "text": "Alle Sparren 200 hoch", "part": "Sparren 04", "message": "Gilt für alle Sparren.",
+                   "created_at": "…", "values": [ { "term": "Sparrenhöhe", "before": "160 mm", "after": "200 mm" } ], "can_undo": true } }
 ```
+`changed_fixed_values` nennt nicht gefragte Werte, die vom Standard abweichen, als fertige Texte. `last_change` ist die letzte Änderung am Fragebogen über `…/changes` oder `null` (auch nach „Rückgängig“); `can_undo` ist `false`, sobald der Entwurf danach geändert wurde.
+
 `status`: `draft` oder `confirmed` (Bestätigen kommt mit einem späteren Feature). `build` ist `null`, solange der aktuelle Antwortstand nicht gebaut ist (auch nach geänderten Antworten), sonst:
 ```json
 { "status": "ok", "built_at": "2026-12-27T16:00:00+00:00", "files": ["fcstd", "csv", "pdf", "glb"], "errors": [],
   "kennwerte": { "dachbreite_mm": 3980, "gesamthoehe_mm": 3428, "…": "…" },
-  "checks": [ { "id": "gesamthoehe_im_rahmen", "ok": false, "meldung": "Der Carport ist 3428 mm hoch, erlaubt sind höchstens 3000 mm." } ] }
+  "checks": [ { "id": "gesamthoehe_im_rahmen", "ok": false, "meldung": "Der Carport ist 3428 mm hoch, erlaubt sind höchstens 3000 mm." } ],
+  "parts": [ { "name": "Sparren 04", "bauteil": "Sparren", "laenge_mm": 5802, "…": "…" } ] }
 ```
+`parts` kommt aus `result.json` und ist `null` bei alten Bauten. Dann bittet die Oberfläche, das Modell einmal neu zu bauen.
 Nach einem gescheiterten Bau ist `status` `"failed"`, `files` leer und `errors` gefüllt; `kennwerte` und `checks` fehlen dann.
 
 ### PUT /designs/{id}/answers
@@ -224,6 +234,8 @@ Ersetzt **alle** Antworten des Nutzers (nicht gesendete werden gelöscht). `null
 ```
 Ungültige Werte werden gespeichert und als Fehler gemeldet. Antworten auf unbekannte oder nicht gefragte Knoten werden **nicht** gespeichert; ihr Fehler (`unknown_node`, `not_asked`) steht nur in dieser Antwort, nicht in einem späteren GET. `complete` ist `true`, wenn `errors` leer ist. Warnungen blockieren nicht.
 
+Hat die KI nicht gefragte Werte geändert, bleiben sie beim Speichern des Formulars erhalten. `not_asked` nennt den geltenden Wert.
+
 ### POST /designs/{id}/build
 Baut synchron (Zeitlimit siehe offener Punkt 5). Voraussetzung: `complete` und keine Warnung `cad_not_supported`. Seit B03 fordert der Bau FCStd, CSV, PDF und GLB an (`carport.glb`, Download unter `files/glb`).
 ```json
@@ -235,6 +247,34 @@ Baut synchron (Zeitlimit siehe offener Punkt 5). Voraussetzung: `complete` und k
 ```
 Fehler: `409` bei unvollständigen Antworten oder `cad_not_supported` (`errors` wie bei PUT), `422` wenn FreeCAD `ok: false` meldet (`errors` aus `result.json`, `node: null`), `504` bei `freecad_timeout`.
 Auch ein gescheiterter GLB-Export (`export_failed`) macht den ganzen Bau ungültig: Dann liefern `…/bom` und alle `files/{art}` `404` `not_built`, selbst wenn FCStd, CSV und PDF geschrieben wurden.
+
+### POST /designs/{id}/changes
+Ändert den Carport nach einem Wunsch in eigenen Worten. Die KI entscheidet über den Weg, unser Code prüft jeden Wert mit denselben Regeln wie beim Ausfüllen von Hand. Baut nicht. Dauert bis zu 240 s.
+```json
+→ { "text": "Mach das Dach etwas steiler, 10 Grad.", "model": "claude-sonnet", "teil": "Sparren 04" }
+200
+{ "decision": "fragebogen", "message": "Der Winkel gilt für alle Sparren …",
+  "values": [ { "term": "Dachneigung", "before": "5°", "after": "10°" } ],
+  "ai_design_id": null, "design": { "…": "wie GET /designs/{id}" } }
+```
+`teil` ist ein Name aus `build.parts` oder `null`. Voraussetzung ist ein vollständiger, erfolgreich gebauter Entwurf.
+
+| `decision` | Folge |
+|---|---|
+| `fragebogen` | Werte sind gespeichert (Quelle `ai`), auch nicht gefragte. Danach `POST …/build`. Verlangt ein Wert eine Bestätigung, steht `confirmation_required` in `design.errors`; der Code bestätigt nie selbst. |
+| `freies_modell` | Neues freies Modell `ai_design_id` mit den Bauteilen des Carports als erster Version. Der Carport bleibt unverändert. Den Wunsch schickt das Frontend danach an `/ai/designs/{ai_design_id}/messages`. |
+| `rueckfrage` | Nur `message`, nichts geändert. |
+
+| Code | HTTP | Wann |
+|---|---|---|
+| `not_built` | 409 | Entwurf unvollständig, nicht gebaut oder Bau ohne `parts` |
+| `design_changed` | 409 | Entwurf wurde während der Anfrage geändert, nichts gespeichert |
+| `part_unknown` | 422 | Bauteil gibt es im aktuellen Bau nicht |
+
+Dazu `text_invalid` und die `ai_…`-Codes aus Abschnitt 7.
+
+### POST /designs/{id}/changes/undo
+Stellt Werte und Bestätigungen vor der letzten Änderung wieder her. Antwort wie GET. Geht nur einmal und nur, solange der Entwurf seitdem gleich geblieben ist, sonst `409` `design_changed`. Baut nicht.
 
 ### GET /designs/{id}/bom
 ```json
@@ -264,7 +304,7 @@ Unbekannte `art`: `404` `unknown_file_type`; noch nicht gebaut: `404` `not_built
 
 **job_version** (ganze Zahl, Vertrag Backend ↔ CAD):
 - `+1` bei jeder Änderung, die eine Seite brechen würde: Feld umbenannt, entfernt, Typ oder Einheit geändert, Bedeutung geändert.
-- Kein Sprung für neue optionale Felder in `result.json` (`kennwerte`, `checks`), die das Backend ignorieren darf.
+- Kein Sprung für neue optionale Felder in `result.json` (`kennwerte`, `checks`, `parts`), die das Backend ignorieren darf.
 - Das CAD-Skript lehnt eine unbekannte `job_version` mit `job_invalid` ab. Erhöhung nur gemeinsam mit dem CAD-Team und mit angepassten Beispieldateien.
 
 **template_revision** (Text, Stand des Entscheidungsbaums):
@@ -292,7 +332,7 @@ Nicht entschieden, wenn nicht anders vermerkt. Bis zur Entscheidung gelten die B
 3. **Rundungsregel für Längen.** Die Beispiele runden kaufmännisch auf ganze mm (777,8 → 778). Alternativen: immer aufrunden (Zuschnitt), auf 10 mm aufrunden (Bestellung). Volumen bleiben ungerundet aus `Shape.Volume` (6 Stellen).
 4. **Stellplätze ≠ 1/2, Flachdach als 0°-Pultdach?** `cad_supported_values: [1, 2]` und `cad_supported: false` sind neue Felder (Vorschlag). Geometrisch baut das Makro auch 0° – ob ein Flachdach als Pultdach mit 0° gebaut werden darf, ist fachlich offen.
 5. **Zeitlimit und synchroner Bau.** Vorschlag 120 s, Bau synchron. Falls ein Bau länger dauert, später Job mit Statusabfrage.
-6. **Vorgaben für nicht gefragte Werte.** `safety.defaults_policy: propose_only` sagt, Vorgaben sind nur Vorschläge. Die neuen Knoten mit `asked: false` übernehmen `default` ohne Rückfrage. Ist das so gewollt, oder sollen diese Werte für den Zimmerer sichtbar und änderbar sein?
+6. **Vorgaben für nicht gefragte Werte.** `safety.defaults_policy: propose_only` sagt, Vorgaben sind nur Vorschläge. Die neuen Knoten mit `asked: false` übernehmen `default` ohne Rückfrage. Ist das so gewollt, oder sollen diese Werte für den Zimmerer sichtbar und änderbar sein? **Entschieden (28.12.2026):** Der Fragebogen fragt sie weiterhin nicht ab. Auf ausdrücklichen Wunsch darf die KI sie ändern (`POST …/changes`). Abweichungen vom Standard stehen unter dem Formular. Das CAD-Team soll das noch bestätigen.
 7. **Wo ist „vorne“?** Im Modell liegt vorne bei y = 0 (niedrige Seite). Der Hilfetext von `roof_fall_direction` nennt vorne seit draft.7 „die niedrige Seite des Carports“. Offen bleibt: Ist vorne die Einfahrt?
 8. **Grenzen (`bounds`).** Bleiben `representation_only`, bis das CAD-Team in Woche 3 misst. Das Makro selbst verlangt bereits Breite und Tiefe > 2 × Pfosten.
 9. **Kennwerte für Grenzen – entschieden (27.12.2026).** Das Backend prüft `outer_max_width/depth/height` **nach** dem Bau gegen `dachbreite_mm`, `dachtiefe_nenn_mm` und `gesamthoehe_mm`. Überschreitungen sind ein Hinweis in `checks`, kein Abbruch (Abschnitt 2).
@@ -339,20 +379,27 @@ Das Backend ergänzt in seiner gespeicherten `result.json` `built_at` und `versi
 | `GET /ai/models` | `[{id, label, available}]`, `available: false` = Schlüssel fehlt |
 | `POST /ai/designs` | `201`, leeres Modell (Form wie GET) |
 | `GET /ai/designs/{id}` | Verlauf, Tokensumme, Bau der neuesten Version |
-| `POST /ai/designs/{id}/messages` | `{text, model}` → fragt die KI und speichert, Antwort wie GET. Baut nicht. Dauert bis zu 240 s. |
+| `POST /ai/designs/{id}/messages` | `{text, model, teil}` → fragt die KI und speichert, Antwort wie GET. Baut nicht. Dauert bis zu 240 s. |
+| `POST /ai/designs/{id}/edits` | Direkte Änderung ohne KI: `{teil, umfang, breite_mm, hoehe_mm, material, loeschen}` → neue Version mit 0 Token, Antwort wie GET. Baut nicht. |
 | `POST /ai/designs/{id}/build` | Baut die neueste Version, Antwort wie `POST /designs/{id}/build`. Ist sie schon fertig gebaut, kommt der vorhandene Bau zurück. |
 | `GET /ai/designs/{id}/bom` | `{design_id, rows, volumen_gesamt_m3}` |
 | `GET /ai/designs/{id}/files/{art}` | `modell_<id>.FCStd`, `modell_<id>.glb`, `stueckliste_modell_<id>.csv`, `stueckliste_modell_<id>.pdf` |
 
 ```json
 GET /ai/designs/4 → 200
-{ "id": 4, "title": "Terrassendach 4 × 3 m", "created_at": "…",
-  "messages": [ { "id": 11, "role": "user", "text": "Terrassendach …", "model_id": null, "model_label": null, "part_count": null },
+{ "id": 4, "title": "Terrassendach 4 × 3 m", "created_at": "…", "source_design_id": null,
+  "messages": [ { "id": 11, "role": "user", "text": "Terrassendach …", "model_id": null, "model_label": null, "part_count": null, "difference": null },
                 { "id": 12, "role": "assistant", "text": "Terrassendach mit …", "model_id": "claude-sonnet",
-                  "model_label": "Claude Sonnet 5.6", "part_count": 16 } ],
+                  "model_label": "Claude Sonnet 5.6", "part_count": 16, "difference": null } ],
   "input_tokens": 5184, "output_tokens": 3907, "build": null }
 ```
 `part_count` ist `null` bei Nutzernachrichten und Rückfragen, sonst ist die Nachricht eine Version des Modells. `build` hat die Form aus Abschnitt 3 und ist `null`, solange die neueste Version nicht gebaut ist.
+
+- `source_design_id`: Nummer des Carport-Entwurfs, aus dem das Modell übernommen wurde, sonst `null`.
+- `difference`: was sich zur vorigen Version geändert hat, vom Code verglichen („Geändert: Sparren 3“), höchstens 10 Namen je Gruppe. `null` bei der ersten Version und ohne Bauteile.
+- `model_label` ist bei Übernahme und direkter Änderung `null`, die Oberfläche schreibt „TimberTalk“.
+- `teil` in `messages` ist ein Bauteilname oder `null`. Im Gespräch steht dann „Zu Sparren 3: …“.
+- `edits`: `umfang` ist `teil` oder `bauteilart`. Fehlende Felder bleiben gleich. Ändert sich die Höhe eines liegenden oder schrägen Teils, bleibt seine Unterkante liegen.
 
 ### Fehlercodes
 | Code | HTTP | Wann |
@@ -368,6 +415,8 @@ GET /ai/designs/4 → 200
 | `ai_refused` | 422 | Die KI lehnt die Anfrage ab |
 | `ai_too_long` | 422 | Antwort abgeschnitten, Modell zu groß |
 | `ai_answer_invalid` | 422 | Auch nach höchstens zwei Korrekturen keine gültige Bauteilliste |
+| `part_unknown` | 422 | Bauteil gibt es in der neuesten Version nicht |
+| `edit_invalid` | 422 | Direkte Änderung ist ungültig, ändert nichts oder löscht das letzte Bauteil |
 | `conversation_changed` | 409 | Das Gespräch wurde währenddessen fortgesetzt, nichts gespeichert |
 | `no_parts` | 409 | Bau ohne Bauteile |
 

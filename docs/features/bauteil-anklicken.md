@@ -204,14 +204,16 @@ Kein Test erreicht eine echte KI. Vorhandene Fixtures und den lokalen Testserver
 
 ## Abnahme
 
-- [ ] Jedes Bauteil beider Demo-Fälle lässt sich wählen, die Sparren nach Ausblenden der Dachplatte auch per Klick.
-- [ ] Drehen und Zoomen wählt nichts aus und ändert keine Auswahl.
-- [ ] Mit Test-KI: Winkel am Sparren ändert den ganzen Carport, „nur dieser Sparren“ erzeugt ein freies Modell, der Carport bleibt.
-- [ ] „Rückgängig“ stellt den vorigen Stand her.
-- [ ] Freies Modell: direkte Änderung ohne Schlüssel möglich.
-- [ ] Alles auch nur mit der Tastatur bedienbar.
-- [ ] Hell, dunkel und 375 px breit wie in den Zielbildern, ohne seitliches Scrollen.
-- [ ] Alle Tests grün, auch ohne FreeCAD.
+- [x] Jedes Bauteil beider Demo-Fälle lässt sich wählen, die Sparren nach Ausblenden der Dachplatte auch per Klick.
+- [x] Drehen und Zoomen wählt nichts aus und ändert keine Auswahl.
+- [x] Mit Test-KI: Winkel am Sparren ändert den ganzen Carport, „nur dieser Sparren“ erzeugt ein freies Modell, der Carport bleibt.
+- [x] „Rückgängig“ stellt den vorigen Stand her.
+- [x] Freies Modell: direkte Änderung ohne Schlüssel möglich.
+- [x] Alles auch nur mit der Tastatur bedienbar.
+- [x] Hell, dunkel und 375 px breit wie in den Zielbildern, ohne seitliches Scrollen.
+- [x] Alle Tests grün, auch ohne FreeCAD.
+
+Haken gesetzt am 28.12.2026 (Linux, Firefox ohne Fenster, FreeCAD als Snap, 573 Tests, KI nur als lokaler Testserver). Nicht geprüft: echte KI, Chrome, Safari, echtes Handy, Bildschirmleser.
 
 ## Nicht dabei
 
@@ -229,3 +231,23 @@ Kein Test erreicht eine echte KI. Vorhandene Fixtures und den lokalen Testserver
 ## Neues Konzept fürs Team
 
 Die KI entscheidet über den Weg, aber nicht darüber, was gilt. Sie sagt „Dachneigung 10°“ oder „das passt nicht in den Fragebogen“. Ob der Wert erlaubt ist, prüfen dieselben Regeln wie beim Ausfüllen von Hand.
+
+## Umgesetzt
+
+Alle sechs Pakete sind gebaut. Einstiege: `cad/export_glb.py` (`add_materials`), `cad/read_bom.py` und `cad/read_parts.py` (`list_parts`), `features/designs/changes.py` (Werte prüfen, speichern, zurücknehmen) und `deciding.py` (Ablauf von `POST …/changes`), `features/assistant/decision.py` (Antwortformat), `systemtext_carport.md` und `editing.py` (direkte Änderung, Vergleich), `frontend/bauteile.js` und `frontend/glb.js`.
+
+### Abweichungen und Ergänzungen
+
+1. **Zusätzlicher Fehlercode** `edit_invalid` (direkte Änderung). Lässt sich `parts` nicht aus dem Modell lesen, ist das `export_failed`.
+2. **Zusätzliche Felder der API**: `changed_fixed_values`, `last_change`, `source_design_id`, `difference`. Die Oberfläche braucht sie für die beschriebenen Texte.
+3. **Alter Carport-Bau ohne `parts`**: Eine Änderung antwortet mit `409 not_built` und bittet um einen neuen Bau.
+4. **„Rückgängig“ geht eine Stufe zurück.** Danach ist es weg. Bestätigt oder speichert der Nutzer nach einer Änderung andere Werte, geht es ebenfalls nicht mehr.
+5. **Sehr große Carports** (über 200 Bauteile oder außerhalb der Grenzen des freien Modells) können kein freies Modell werden. Die KI bekommt das als Korrektur, am Ende steht `ai_answer_invalid`.
+6. **Direkte Höhenänderung**: Auf die Seite gedrehte Teile bleiben mittig, wie senkrechte.
+7. **Die KI bekommt zusätzlich** je Knoten, ob er gefragt wird und welche Werte das CAD-Modell nur baut. Zurückgenommene Änderungen sind im Verlauf gekennzeichnet.
+8. **Die 3D-Karte scrollt am Desktop in sich**, wenn sie höher als das Fenster ist. Sie bleibt beim Scrollen stehen, „Ändern“ wäre sonst erst am Seitenende erreichbar.
+9. **Das Textfeld ist nach einer gelungenen Änderung leer.** Im Zielbild steht der Text noch da. Bei Fehlern und nach dem Wechsel ins freie Modell bleibt er bis zum Erfolg stehen.
+10. **Die letzte sichtbare Bauteilart lässt sich nicht ausblenden**, die Ansicht wäre sonst leer.
+11. **Nach `confirmation_required`** muss der Nutzer bestätigen, speichern und dann bauen: „Modell bauen“ ist wie bisher erst nach dem Speichern frei.
+12. **Gleichzeitige Schreiber:** Änderungen warten jetzt auf einen anderen Schreiber. Beim Anlegen und Speichern von Entwürfen (`POST /designs`, `PUT …/answers`) kann SQLite dagegen weiter sofort „database is locked“ melden (500). Das war vorher schon so und ist hier nicht geändert.
+13. **Angepasste Tests:** Grenze für Querschnitte (30001 statt 2001), GLB-Prüfung mit Materialien, Feld `parts` im Vertrag und in nachgestellten Bauten, `test_seed.py` (dritte Migration), `test_frontend.py` (neue Skripte).
