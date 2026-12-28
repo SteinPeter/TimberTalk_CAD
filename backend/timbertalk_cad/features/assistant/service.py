@@ -230,8 +230,10 @@ def find_part(messages: list[CadAiMessage], name: str) -> dict | None:
 
 def edit_design(session: Session, design: CadAiDesign, part_name: str, scope: str, changes: dict, delete: bool) -> tuple[int, dict]:
     """Direkte Änderung ohne KI: neue Version mit 0 Token. Baut nicht."""
-    # Das UPDATE zuerst: Ab hier warten andere Schreiber, der gelesene Stand bleibt der neueste.
-    session.exec(update(CadAiDesign).where(CadAiDesign.id == design.id).values(title=CadAiDesign.title))
+    design_id = design.id
+    # Neue Transaktion, das UPDATE zuerst: Ab hier warten andere Schreiber, der gelesene Stand bleibt der neueste.
+    session.rollback()
+    session.exec(update(CadAiDesign).where(CadAiDesign.id == design_id).values(title=CadAiDesign.title))
     messages = load_messages(session, design.id)
     part = find_part(messages, part_name)
     if part is None:

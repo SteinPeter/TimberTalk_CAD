@@ -75,7 +75,12 @@ def check_values(tree: dict, stored: dict[str, dict], wanted: list[tuple[str, st
 
 
 def claim(session: Session, design_id: int, updated_at: datetime) -> bool:
-    """Ab hier warten andere Schreiber. False, wenn der Entwurf nicht mehr der erwartete ist."""
+    """Ab hier warten andere Schreiber. False, wenn der Entwurf nicht mehr der erwartete ist.
+
+    Die Transaktion muss mit diesem UPDATE beginnen: Wer vorher liest, bekommt von SQLite bei
+    einem gleichzeitigen Schreiber sofort „database is locked“, statt zu warten.
+    """
+    session.rollback()
     result = session.exec(
         update(CadDesign).where(CadDesign.id == design_id, CadDesign.updated_at == updated_at).values(updated_at=updated_at)
     )
@@ -108,7 +113,10 @@ def set_values(session: Session, design: CadDesign, tree: dict, values: dict[str
 def undo_change(session: Session, design: CadDesign) -> tuple[int, dict]:
     """Werte vor der letzten Änderung wiederherstellen, samt Bestätigungen."""
     change = service.last_change(session, design)
-    if change is None or not service.is_unchanged_since(design, change) or not claim(session, design.id, design.updated_at):
+    if change is None or not service.is_unchanged_since(design, change):
+        return design_changed()
+    design_id, updated_at = design.id, design.updated_at
+    if not claim(session, design_id, updated_at):
         session.rollback()
         return design_changed()
     timestamp = service.now()
@@ -134,7 +142,8 @@ def save_change(session: Session, design: CadDesign, updated_at: datetime, *, te
     `updated_at` ist der Stand, zu dem entschieden wurde. `values` nur bei "fragebogen",
     `parts` (Bauteile des Carports) nur bei "freies_modell".
     """
-    if not claim(session, design.id, updated_at):
+    design_id = design.id
+    if not claim(session, design_id, updated_at):
         session.rollback()
         return design_changed()
     session.refresh(design)

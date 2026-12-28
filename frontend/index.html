@@ -8,6 +8,7 @@
   <title>TimberTalk · CAD-Konfigurator</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+  <script type="module" src="/bauteile.js"></script>
   <script type="module" src="/app.js"></script>
   <script type="module" src="/ki.js"></script>
 </head>
@@ -47,6 +48,7 @@
             <button type="submit" id="save-button" class="button primary" disabled>Antworten speichern &amp; prüfen</button>
           </div>
         </form>
+        <p class="muted small" id="fixed-changes" hidden></p>
         <div id="review" class="review" aria-live="polite" hidden>
           <h3 id="review-title">Prüfergebnis</h3>
           <div id="review-text" class="small"></div>
@@ -66,6 +68,7 @@
             <select id="ki-model" aria-describedby="ki-privacy"></select>
             <p class="help" id="ki-privacy">Ihr Text wird an den Anbieter der gewählten KI gesendet. Bitte keine Kundendaten eingeben.</p>
           </div>
+          <p class="notice" id="ki-source" hidden></p>
           <p class="notice" id="ki-setup" hidden>Noch ist keine KI eingerichtet. Tragen Sie in <code>backend/.env</code> den Schlüssel eines Anbieters ein und laden Sie die Seite neu. Die Anleitung steht in der README unter „KI einrichten“.</p>
           <div class="messages" id="ki-messages" role="log" aria-label="Gespräch mit der KI" tabindex="0" hidden></div>
           <div id="ki-notice" role="status" aria-live="polite" class="notice" hidden></div>
@@ -87,14 +90,62 @@
       <section class="panel viewer-panel" aria-labelledby="viewer-title">
         <div class="section-heading"><div><h2 id="viewer-title">3D-Ansicht</h2></div><span class="pill demo-pill" id="viewer-badge">Demo-Modell</span></div>
         <div class="viewer-frame">
-          <model-viewer id="model-viewer" src="/demo/carport_demo.glb" alt="Drehbares 3D-Demomodell eines Holzcarports" camera-controls touch-action="pan-y" shadow-intensity="0.85" environment-image="neutral" exposure="1" interaction-prompt="none">
+          <model-viewer id="model-viewer" src="/demo/carport_demo.glb" alt="Drehbares 3D-Demomodell eines Holzcarports" camera-controls disable-tap touch-action="pan-y" shadow-intensity="0.85" environment-image="neutral" exposure="1" interaction-prompt="none">
             <div class="viewer-loading" slot="poster">3D-Modell wird geladen …</div>
           </model-viewer>
           <p id="viewer-empty" class="viewer-empty" hidden></p>
           <p id="viewer-error" class="viewer-error" role="status" hidden></p>
         </div>
         <div class="viewer-bottom"><p class="muted small" id="viewer-info">Das angezeigte Modell ist ein Demo-Modell, bis eine echte GLB-Datei für Ihren Entwurf verfügbar ist.</p><button class="button secondary small-button" type="button" id="refresh-model-button">3D erneut prüfen</button></div>
-        <div class="hint"><strong>Bedienung:</strong> Mit der Maus drehen, mit dem Mausrad zoomen.<span id="viewer-demo-hint"> Die Vorschau ist nicht maßhaltig, solange „Demo-Modell“ angezeigt wird.</span></div>
+        <div class="hint"><strong>Bedienung:</strong> Zum Auswählen auf ein Bauteil klicken. Mit der Maus drehen, mit dem Mausrad zoomen.<span id="viewer-demo-hint"> Die Vorschau ist nicht maßhaltig, solange „Demo-Modell“ angezeigt wird.</span></div>
+        <p class="muted small part-missing" id="part-missing" hidden>Bitte bauen Sie das Modell einmal neu, um Bauteile auszuwählen.</p>
+        <div class="part-tools" id="part-tools" hidden>
+          <div class="part-heading"><h3 id="part-title" aria-live="polite">Kein Bauteil ausgewählt</h3><button type="button" class="button secondary small-button" id="part-clear">Auswahl aufheben</button></div>
+          <div class="field">
+            <label for="part-select">Bauteil</label>
+            <select id="part-select" aria-describedby="part-data"></select>
+          </div>
+          <p class="muted small" id="part-data"></p>
+          <div class="actions">
+            <button type="button" class="button secondary" id="part-hide">Bauteilart ausblenden</button>
+            <button type="button" class="button secondary" id="part-show">Alles einblenden</button>
+          </div>
+          <p class="muted small" id="part-hidden" role="status" hidden></p>
+          <form id="edit-form" class="edit-form" aria-label="Bauteil direkt ändern" novalidate hidden>
+            <div class="edit-sizes">
+              <div class="field"><label for="edit-width">Breite (mm)</label><input id="edit-width" type="text" inputmode="numeric" autocomplete="off"></div>
+              <div class="field"><label for="edit-height">Höhe (mm)</label><input id="edit-height" type="text" inputmode="numeric" autocomplete="off"></div>
+            </div>
+            <div class="field"><label for="edit-material">Material</label><input id="edit-material" type="text" maxlength="40" autocomplete="off"></div>
+            <div class="field"><label for="edit-scope">Gilt für</label><select id="edit-scope"></select></div>
+            <div class="actions">
+              <button type="submit" class="button secondary" id="edit-save">Werte übernehmen</button>
+              <button type="button" class="button secondary" id="edit-delete">Löschen</button>
+            </div>
+          </form>
+          <form id="change-form" novalidate>
+            <div class="field">
+              <label for="change-text">Was soll sich ändern?</label>
+              <textarea id="change-text" rows="3" aria-describedby="change-privacy"></textarea>
+              <p class="help" id="change-privacy">Ihr Text wird an den Anbieter der gewählten KI gesendet. Bitte keine Kundendaten eingeben.</p>
+            </div>
+            <div class="field" id="change-model-field" hidden>
+              <label for="change-model">Welche KI?</label>
+              <select id="change-model"></select>
+            </div>
+            <p class="notice" id="change-locked" hidden></p>
+            <div class="form-footer">
+              <div class="save-status"><span id="change-model-line"><span id="change-model-name"></span> · <button type="button" class="link" id="change-other" aria-expanded="false" aria-controls="change-model-field">andere KI</button></span></div>
+              <button type="submit" class="button primary" id="change-send">Ändern</button>
+            </div>
+          </form>
+        </div>
+        <div id="change-status" role="status" aria-live="polite" class="notice" hidden></div>
+        <div id="change-outcome" role="status" aria-live="polite" class="notice" hidden>
+          <strong id="change-outcome-title"></strong>
+          <p id="change-outcome-text"></p>
+          <button type="button" class="button secondary" id="change-undo">Rückgängig</button>
+        </div>
         <div class="viewer-specs" id="viewer-specs" aria-live="polite"></div>
       </section>
     </div>

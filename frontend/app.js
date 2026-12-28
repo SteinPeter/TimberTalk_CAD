@@ -2,6 +2,8 @@
 import {
   $, API, createElement, loadModel, request, showNotice, showPlaceholder, updateDisplay, wantedId,
 } from "./gemeinsam.js";
+import { chosenModel } from "./bauteile.js";
+import { takeOver } from "./ki.js";
 
 const DEMO_PATH = "/demo/carport_demo.glb";
 const state = {
@@ -16,7 +18,12 @@ const state = {
   build: null, // Bau des gespeicherten Antwortstands (build aus GET /designs/{id})
   building: false,
   working: false,
+  report: null, // wohin Meldungen gehen: über das Formular oder unter die 3D-Ansicht
 };
+
+const reportHere = (message, error = false) => showNotice("notice", message, error);
+const reportBelowModel = (message, error = false) => updateDisplay("carport", { status: message ? { message, error } : null });
+const notice = (message, error = false) => state.report(message, error);
 
 const DEMO_COMMON = {
   intended_use: "vehicle_parking",
@@ -53,6 +60,12 @@ function updateDesignState(data) {
   updateDisplay("carport", {
     specs: [["Entwurf", `#${state.designId}`], ["Validierung", state.complete ? "Vollständig" : "Noch unvollständig"]],
   });
+}
+
+/** Eingaben, die noch nicht gespeichert sind, gingen bei einer Änderung durch die KI verloren. */
+function setUnsaved(unsaved) {
+  if (unsaved) $("save-status").textContent = "Nicht gespeicherte Änderungen";
+  updateDisplay("carport", { locked: unsaved ? "Bitte erst speichern und bauen." : "" });
 }
 
 function issuesFor(id, list) { return list.filter((issue) => issue.node === id); }
@@ -115,7 +128,7 @@ function renderFields() {
       state.answers[node.id] = node.type === "single_choice" ? input.value || null : readAnswer(input.value, node.type);
       state.confirmations.delete(node.id);
       if (confirmationInput) confirmationInput.checked = false;
-      $("save-status").textContent = "Nicht gespeicherte Änderungen";
+      setUnsaved(true);
       input.setAttribute("aria-invalid", "false");
     });
     field.append(input);
@@ -137,7 +150,7 @@ function renderFields() {
       checkbox.addEventListener("change", () => {
         if (checkbox.checked) state.confirmations.add(node.id);
         else state.confirmations.delete(node.id);
-        $("save-status").textContent = "Nicht gespeicherte Änderungen";
+        setUnsaved(true);
       });
       confirmLabel.append(checkbox, createElement("span", "", "Diesen Wert ausdrücklich bestätigen"));
       field.append(confirmLabel);
@@ -189,20 +202,37 @@ function showBuild(build, bom) {
 // Ob ein Bau noch dazu passt, entscheidet allein das Backend.
 async function loadResult() {
   showBuild(null, null);
-  const { build } = await request(`${API}/designs/${state.designId}`);
+  const design = await request(`${API}/designs/${state.designId}`);
+  showChanges(design);
+  const { build } = design;
   const bom = build?.status === "ok" ? await request(`${API}/designs/${state.designId}/bom`) : null;
   showBuild(build, bom);
   await showModel();
 }
 
+/** Geänderte nicht gefragte Werte und die letzte Änderung, solange sie sich zurücknehmen lässt. */
+function showChanges({ changed_fixed_values: fixed, last_change: change }) {
+  $("fixed-changes").hidden = !fixed.length;
+  $("fixed-changes").textContent = `Nicht im Fragebogen, auf Ihren Wunsch geändert: ${fixed.map((item) => `${item.term} ${item.value}, Standard ${item.default}`).join(" · ")}`;
+  const values = change?.can_undo ? change.values.map(({ term, before, after }) => `${term} ${before ?? "–"} → ${after}`) : [];
+  updateDisplay("carport", {
+    outcome: values.length ? { title: `Geändert: ${values.join(", ")}`, text: change.message, canUndo: true } : null,
+  });
+}
+
 async function buildModel() {
   await saveAnswers(); // Gebaut wird immer der gespeicherte Stand.
+  await buildSaved();
+}
+
+async function buildSaved() {
   const blocker = buildBlocker();
   if (blocker) {
-    showNotice("notice", `Das Modell wurde nicht gebaut. ${blocker}`, true);
+    notice(`Das Modell wurde nicht gebaut. ${blocker}`, true);
     return;
   }
   state.building = true;
+  if (state.report === reportBelowModel) notice("Modell wird gebaut … Das kann bis zu zwei Minuten dauern.");
   showBuild(null, null);
   renderBuildButton();
   try {
@@ -215,7 +245,55 @@ async function buildModel() {
     state.building = false;
   }
   await loadResult();
-  showNotice("notice", "Das Modell ist gebaut. Stückliste und Dateien stehen unter der 3D-Ansicht.");
+  notice(state.report === reportHere ? "Das Modell ist gebaut. Stückliste und Dateien stehen unter der 3D-Ansicht." : "");
+}
+
+/** Geänderten Entwurf übernehmen und bauen. Fehlt eine Bestätigung, muss sie erst der Nutzer geben. */
+async function showChangedDesign(design) {
+  showDesign(design);
+  $("save-status").textContent = "Gespeichert";
+  if (state.errors.some((error) => error.code === "confirmation_required")) {
+    showDemo(`Demo-Modell · Entwurf #${design.id} hat noch kein 3D-Modell.`);
+    notice("Bitte bestätigen Sie den markierten Wert im Fragebogen, speichern Sie die Antworten und bauen Sie dann das Modell.");
+    return;
+  }
+  await buildSaved();
+}
+
+/** Nach 409 oder Verbindungsabbruch zählt, was das Backend gespeichert hat. */
+async function reloadAfter(error) {
+  if (error.status !== undefined && error.status !== 409) throw error;
+  await request(`${API}/designs/${state.designId}`).then(async (design) => {
+    showDesign(design);
+    await loadResult();
+  }).catch(() => { throw new Error("Das Backend ist nicht erreichbar. Ihr Text ist noch im Feld."); });
+  throw error.status === undefined
+    ? new Error("Die Verbindung ist abgebrochen. Der gespeicherte Stand ist neu geladen. Bitte prüfen Sie, ob die Änderung da ist.")
+    : error;
+}
+
+async function changeCarport(text, teil) {
+  notice("Die KI prüft Ihren Wunsch … Das kann einige Minuten dauern.");
+  const data = await request(`${API}/designs/${state.designId}/changes`, {
+    method: "POST", body: JSON.stringify({ text, model: chosenModel(), teil }),
+  }).catch(reloadAfter);
+  updateDisplay("carport", { changeText: "" });
+  if (data.decision === "fragebogen") {
+    await showChangedDesign(data.design);
+  } else if (data.decision === "freies_modell") {
+    notice("");
+    showChanges(data.design);
+    takeOver(data.ai_design_id, text, teil); // läuft im anderen Bereich weiter, der Carport ist wieder frei
+  } else {
+    notice("");
+    updateDisplay("carport", { outcome: { title: "Rückfrage der KI", text: data.message, canUndo: false } });
+  }
+}
+
+async function undoChange() {
+  notice("Die Änderung wird zurückgenommen …");
+  const design = await request(`${API}/designs/${state.designId}/changes/undo`, { method: "POST" }).catch(reloadAfter);
+  await showChangedDesign(design);
 }
 
 async function refreshHealth() {
@@ -256,6 +334,8 @@ function showDesign(design) {
   renderFields();
   renderReview();
   showBuild(null, null);
+  setUnsaved(false);
+  showChanges(design);
 }
 
 async function restoreDesign() {
@@ -297,6 +377,7 @@ async function saveAnswers() {
     body: JSON.stringify({ answers: state.answers, confirmations: [...state.confirmations] }),
   });
   updateDesignState(result);
+  setUnsaved(false);
   $("save-status").textContent = state.complete ? "Gespeichert · vollständig" : "Gespeichert · bitte Meldungen prüfen";
   renderFields();
   renderReview();
@@ -316,12 +397,14 @@ async function showModel() {
   else if (problem) showDemo(`Demo-Modell · Die echte 3D-Datei konnte nicht geladen werden: ${problem.message}`);
 }
 
-async function runAction(action) {
+async function runAction(action, report = reportHere) {
   if (state.working) return;
+  state.report = report;
   busy(true);
-  showNotice("notice", "");
+  reportHere("");
+  reportBelowModel("");
   try { await action(); }
-  catch (error) { showNotice("notice", error.message || "Unbekannter Fehler", true); }
+  catch (error) { notice(error.message || "Unbekannter Fehler", true); }
   finally { busy(false); }
 }
 
@@ -359,6 +442,8 @@ async function init() {
   updateDisplay("carport", {
     specs: [["Entwurf", "–"], ["Validierung", "–"]],
     refresh: () => runAction(showModel),
+    change: (text, teil) => runAction(() => changeCarport(text, teil), reportBelowModel),
+    undo: () => runAction(undoChange, reportBelowModel),
     modelFailed: () => showDemo("Das CAD-Modell konnte nicht angezeigt werden. Das Demo-Modell wird geladen."),
   });
   showDemo();

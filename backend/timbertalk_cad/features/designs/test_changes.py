@@ -1,6 +1,8 @@
 """Werte am Carport ändern, speichern und rückgängig machen, noch ohne KI."""
 
 import json
+import sqlite3
+import threading
 
 import pytest
 from sqlmodel import Session, select
@@ -185,3 +187,17 @@ def test_stored_change_lists_only_changed_nodes(one):
     assert json.loads(change.before_json) == {"roof_pitch": {"value": "5", "source": "user", "confirmed": False}}
     assert json.loads(change.after_json) == {"roof_pitch": {"value": "10", "source": "ai", "confirmed": False}}
     assert (change.model_id, change.input_tokens, change.output_tokens) == ("claude", 7, 3)
+
+
+def test_change_waits_for_another_writer(client, one, db_file):
+    """Ein gleichzeitiger Schreiber verzögert die Änderung nur, sonst ginge eine bezahlte KI-Antwort verloren."""
+    other = sqlite3.connect(db_file, check_same_thread=False, isolation_level=None)
+    other.execute("BEGIN IMMEDIATE")
+    other.execute("UPDATE cad_template SET template_id = template_id")
+    release = threading.Timer(0.3, lambda: other.execute("COMMIT"))
+    release.start()
+    status, _ = save(one, {"roof_pitch": "10"})
+    release.join()
+    other.close()
+    assert status == 200
+    assert client.get(one).json()["answers"]["roof_pitch"] == 10
