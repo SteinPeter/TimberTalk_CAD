@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="TimberTalk CAD – Carport konfigurieren und als 3D-Modell ansehen">
-  <title>TimberTalk · Carport-Konfigurator</title>
+  <meta name="description" content="TimberTalk CAD – Carport konfigurieren oder freies Modell beschreiben und in 3D ansehen">
+  <title>TimberTalk · CAD-Konfigurator</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
-  <script defer src="/app.js"></script>
+  <script type="module" src="/app.js"></script>
+  <script type="module" src="/ki.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -23,9 +24,13 @@
   </header>
 
   <main class="page">
-    <div class="intro"><h1>Carport konfigurieren</h1><p>Beantworten Sie die Fragen, lassen Sie den Entwurf prüfen und betrachten Sie das Modell in 3D. Die Vorschau dient der Planung.</p></div>
+    <div class="intro"><h1 id="page-title">Carport konfigurieren</h1><p id="page-intro">Beantworten Sie die Fragen, lassen Sie den Entwurf prüfen und betrachten Sie das Modell in 3D. Die Vorschau dient der Planung.</p></div>
+    <div class="actions area-switch" role="group" aria-label="Bereich wählen">
+      <button type="button" class="button primary" id="switch-carport" aria-pressed="true">Carport-Fragebogen</button>
+      <button type="button" class="button secondary" id="switch-ki" aria-pressed="false">Freies Modell mit KI</button>
+    </div>
     <div class="workspace">
-      <section class="panel form-panel" aria-labelledby="form-title">
+      <section class="panel form-panel" id="area-carport" aria-labelledby="form-title">
         <div class="section-heading"><div><h2 id="form-title">Eingaben</h2></div><span class="pill" id="design-badge">Noch kein Entwurf</span></div>
         <p class="muted small">Beginnen Sie einen neuen Entwurf oder laden Sie einen der beiden Demo-Fälle. Danach können Sie alle Werte bearbeiten.</p>
         <div class="actions examples">
@@ -53,17 +58,44 @@
         </div>
       </section>
 
+      <section class="panel form-panel" id="area-ki" aria-labelledby="ki-title" hidden>
+        <div class="section-heading"><div><h2 id="ki-title">Beschreibung</h2></div><span class="pill" id="ki-badge">Noch kein Modell</span></div>
+        <form id="ki-form" novalidate>
+          <div class="field">
+            <label for="ki-model">Welche KI?</label>
+            <select id="ki-model" aria-describedby="ki-privacy"></select>
+            <p class="help" id="ki-privacy">Ihr Text wird an den Anbieter der gewählten KI gesendet. Bitte keine Kundendaten eingeben.</p>
+          </div>
+          <p class="notice" id="ki-setup" hidden>Noch ist keine KI eingerichtet. Tragen Sie in <code>backend/.env</code> den Schlüssel eines Anbieters ein und laden Sie die Seite neu. Die Anleitung steht in der README unter „KI einrichten“.</p>
+          <div class="messages" id="ki-messages" role="log" aria-label="Gespräch mit der KI" tabindex="0" hidden></div>
+          <div id="ki-notice" role="status" aria-live="polite" class="notice" hidden></div>
+          <div class="field">
+            <label for="ki-text">Nachricht</label>
+            <textarea id="ki-text" rows="3"></textarea>
+          </div>
+          <div class="form-footer">
+            <div class="save-status" id="ki-tokens">Noch keine Token verbraucht.</div>
+            <button type="submit" class="button primary" id="ki-send" disabled>Senden</button>
+          </div>
+        </form>
+        <div class="build">
+          <button type="button" class="button secondary" id="ki-new" disabled>Neues Modell beginnen</button>
+          <button type="button" class="button primary" id="ki-rebuild" hidden>Modell erneut bauen</button>
+        </div>
+      </section>
+
       <section class="panel viewer-panel" aria-labelledby="viewer-title">
         <div class="section-heading"><div><h2 id="viewer-title">3D-Ansicht</h2></div><span class="pill demo-pill" id="viewer-badge">Demo-Modell</span></div>
         <div class="viewer-frame">
-          <model-viewer id="carport-viewer" src="/demo/carport_demo.glb" alt="Drehbares 3D-Demomodell eines Holzcarports" camera-controls touch-action="pan-y" shadow-intensity="0.85" environment-image="neutral" exposure="1" interaction-prompt="none">
+          <model-viewer id="model-viewer" src="/demo/carport_demo.glb" alt="Drehbares 3D-Demomodell eines Holzcarports" camera-controls touch-action="pan-y" shadow-intensity="0.85" environment-image="neutral" exposure="1" interaction-prompt="none">
             <div class="viewer-loading" slot="poster">3D-Modell wird geladen …</div>
           </model-viewer>
+          <p id="viewer-empty" class="viewer-empty" hidden></p>
           <p id="viewer-error" class="viewer-error" role="status" hidden></p>
         </div>
         <div class="viewer-bottom"><p class="muted small" id="viewer-info">Das angezeigte Modell ist ein Demo-Modell, bis eine echte GLB-Datei für Ihren Entwurf verfügbar ist.</p><button class="button secondary small-button" type="button" id="refresh-model-button">3D erneut prüfen</button></div>
-        <div class="hint"><strong>Bedienung:</strong> Mit der Maus drehen, mit dem Mausrad zoomen. Die Vorschau ist nicht maßhaltig, solange „Demo-Modell“ angezeigt wird.</div>
-        <div class="viewer-specs" id="viewer-specs" aria-live="polite"><div><span>Entwurf</span><strong id="spec-id">–</strong></div><div><span>Validierung</span><strong id="spec-complete">–</strong></div></div>
+        <div class="hint"><strong>Bedienung:</strong> Mit der Maus drehen, mit dem Mausrad zoomen.<span id="viewer-demo-hint"> Die Vorschau ist nicht maßhaltig, solange „Demo-Modell“ angezeigt wird.</span></div>
+        <div class="viewer-specs" id="viewer-specs" aria-live="polite"></div>
       </section>
     </div>
 
@@ -76,7 +108,7 @@
       <h3>Stückliste</h3>
       <div class="table-frame">
         <table class="bom">
-          <thead><tr><th scope="col">Bauteil</th><th scope="col">Querschnitt (mm)</th><th scope="col">Länge (mm)</th><th scope="col">Anzahl</th><th scope="col">Volumen (m³)</th></tr></thead>
+          <thead><tr><th scope="col">Bauteil</th><th scope="col">Material</th><th scope="col">Querschnitt (mm)</th><th scope="col">Länge (mm)</th><th scope="col">Anzahl</th><th scope="col">Volumen (m³)</th></tr></thead>
           <tbody id="bom-rows"></tbody>
         </table>
       </div>
