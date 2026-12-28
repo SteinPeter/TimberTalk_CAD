@@ -50,10 +50,11 @@ def run(job_path, freecad_version):
             doc, target_dir, job["outputs"], bom, errors,
             fcstd_name=build_parts.FCSTD_NAME, glb_name=GLB_NAME, glb_parts=parts, title=BOM_TITLE,
         )
+        listed = run_job.list_parts(lambda: read_parts.list_parts(doc, parts), errors)
     finally:
         build_carport.close_model(doc)
     return target_dir, run_job.make_result(
-        job, freecad_version, files=files, bom=bom, kennwerte=kennwerte, checks=checks, errors=errors
+        job, freecad_version, files=files, bom=bom, kennwerte=kennwerte, checks=checks, errors=errors, parts=listed
     )
 
 

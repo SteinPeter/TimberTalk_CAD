@@ -33,6 +33,8 @@ def read_build(directory: Path, volume_keys: tuple[str, ...]) -> dict | None:
                 isinstance(error, dict) and isinstance(error.get("code"), str)
                 and isinstance(error.get("meldung"), str) for error in result["errors"]
             )
+            # Bauten von vor dem Anklicken haben noch kein `parts`.
+            or not isinstance(result.get("parts", []), list)
             or not all(isinstance(name, str) for name in result["files"].values())
             or (result["ok"] and not all(isinstance(result["kennwerte"].get(key), str) for key in volume_keys))
         ):
@@ -64,6 +66,8 @@ def build_summary(result: dict) -> dict:
     if result["ok"]:
         summary["kennwerte"] = result["kennwerte"]
         summary["checks"] = result["checks"]
+        # null: alter Bau ohne Bauteilliste. Er bleibt sichtbar, Bauteile lassen sich nicht wählen.
+        summary["parts"] = result.get("parts")
     return summary
 
 

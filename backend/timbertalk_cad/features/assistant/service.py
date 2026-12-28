@@ -78,13 +78,16 @@ def load_build(version: CadAiMessage) -> dict | None:
 
 
 def build_design(session: Session, design: CadAiDesign) -> tuple[int, dict]:
-    """Baut die neueste Version. Eine fertig gebaute Version wird nicht noch einmal gebaut."""
+    """Baut die neueste Version. Eine fertig gebaute Version wird nicht noch einmal gebaut.
+
+    Alte Bauten ohne `parts` gelten nicht als fertig, sonst ließen sich ihre Bauteile nie auswählen.
+    """
     version = latest_version(load_messages(session, design.id))
     if version is None:
         return 409, {"errors": [problem(None, "no_parts", "Es gibt noch keine Bauteile. Bitte zuerst beschreiben, was gebaut werden soll.")]}
     directory = version_directory(version)
     existing = load_build(version)
-    if existing and existing["ok"] and all(file_of_build(directory, existing, art) for art in BUILD_OUTPUTS):
+    if existing and existing["ok"] and "parts" in existing and all(file_of_build(directory, existing, art) for art in BUILD_OUTPUTS):
         return 200, {"ok": True, **{key: build_summary(existing)[key] for key in ("files", "kennwerte", "checks")}}
     job = {
         "job_version": run_job.JOB_VERSION, "design_id": design.id, "parts": json.loads(version.parts_json),

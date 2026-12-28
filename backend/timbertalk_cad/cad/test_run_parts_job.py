@@ -2,11 +2,11 @@
 
 import csv
 import json
-import struct
 
 import pytest
 
 from timbertalk_cad.cad import adapter, run_parts_job
+from timbertalk_cad.cad.test_run_job_freecad import assert_glb_matches_parts, read_glb
 from timbertalk_cad.conftest import make_part, terrace_parts
 
 
@@ -37,12 +37,6 @@ def build(tmp_path, parts):
     return adapter.run_job(make_job(tmp_path, parts), script="run_parts_job.py")
 
 
-def glb_names(path):
-    data = path.read_bytes()
-    length = struct.unpack_from("<I", data, 12)[0]
-    return [node["name"] for node in json.loads(data[20:20 + length])["nodes"] if "mesh" in node]
-
-
 @pytest.mark.freecad
 def test_terrace_roof(tmp_path):
     result = build(tmp_path, terrace_parts())
@@ -60,7 +54,11 @@ def test_terrace_roof(tmp_path):
         "bauteile_verbunden": True, "keine_durchdringung": True}
     assert set(result["files"]) == {"fcstd", "csv", "pdf", "glb"}
     assert result["files"]["fcstd"].endswith("/modell.FCStd") and result["files"]["glb"].endswith("/modell.glb")
-    assert len(glb_names(tmp_path / result["files"]["glb"])) == 16
+    assert_glb_matches_parts(read_glb(tmp_path / result["files"]["glb"]), result["parts"])
+    # Bis auf die Reihenfolge und laenge_mm genau die bestellten Bauteile.
+    built = sorted(({key: part[key] for key in part if key != "laenge_mm"} for part in result["parts"]), key=lambda p: p["name"])
+    assert built == sorted(terrace_parts(), key=lambda p: p["name"])
+    assert {p["laenge_mm"] for p in result["parts"] if p["bauteil"] == "Sparren"} == {3654}
 
 
 @pytest.mark.freecad
@@ -69,6 +67,7 @@ def test_hints_odd_names_and_labels(tmp_path):
         make_part("Sparren", (0, 0, 0), (1000, 0, 0), kind="Sparren"),  # heißt wie seine Bauteilart
         make_part("Sparren 木", (500, 0, 0), (1500, 0, 0), kind="Sparren", material="Lärche 木"),
         make_part("Schwebt", (0, 0, 3000), (1000, 0, 3000), kind="=1+1", roll=45),
+        make_part("Schräg", (900, 0, 0), (900, 700, -500), kind="Sparren", roll=-120),  # Gruppe vor „=1+1“
     ]
     result = build(tmp_path, parts)
     assert result["ok"], result["errors"]
@@ -76,10 +75,11 @@ def test_hints_odd_names_and_labels(tmp_path):
     assert checks["bauteile_verbunden"] == {
         "id": "bauteile_verbunden", "ok": False, "meldung": "Ohne Verbindung zum übrigen Modell: Schwebt."}
     assert "Sparren mit Sparren 木" in checks["keine_durchdringung"]["meldung"]
-    assert [(r["bauteil"], r["material"]) for r in result["bom"]] == [
-        ("Sparren", "KVH Fichte"), ("Sparren", "Lärche 木"), ("=1+1", "KVH Fichte")]
-    # Der gedrehte Quader reicht 100/√2 mm über und unter seine Achse, der untere 50 mm unter Null.
-    assert result["kennwerte"]["hoehe_z_mm"] == 3121
+    assert [(r["bauteil"], r["material"], r["anzahl"]) for r in result["bom"]] == [
+        ("Sparren", "KVH Fichte", 1), ("Sparren", "Lärche 木", 1), ("Sparren", "KVH Fichte", 1), ("=1+1", "KVH Fichte", 1)]
+    # Namen, Lage und Drehung kommen unverändert zurück, geordnet nach Gruppen wie im GLB.
+    assert [{key: p[key] for key in p if key != "laenge_mm"} for p in result["parts"]] == [parts[i] for i in (0, 1, 3, 2)]
+    assert_glb_matches_parts(read_glb(tmp_path / result["files"]["glb"]), result["parts"])
     with (tmp_path / result["files"]["csv"]).open(encoding="utf-8-sig", newline="") as stream:
         assert [line["material"] for line in csv.DictReader(stream, delimiter=";")][1] == "Lärche 木"
 
@@ -97,4 +97,5 @@ def test_200_parts(tmp_path):
     assert result["ok"], result["errors"]
     assert result["kennwerte"]["anzahl_bauteile"] == 200
     assert result["checks"][0]["meldung"].endswith("und 174 weitere.")  # größte Gruppe: ein Dach mit 16 Teilen
-    assert len(glb_names(tmp_path / result["files"]["glb"])) == 200
+    assert_glb_matches_parts(read_glb(tmp_path / result["files"]["glb"]), result["parts"])
+    assert len(result["parts"]) == 200

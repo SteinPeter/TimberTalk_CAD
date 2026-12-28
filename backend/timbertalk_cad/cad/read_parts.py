@@ -4,10 +4,12 @@ Wie read_bom.py: Es wird nur gelesen, was im Modell steht, nie der Auftrag. Dies
 importiert FreeCAD nicht und lässt sich deshalb mit nachgebauten Objekten testen.
 """
 
+import math
 import time
 from decimal import Decimal
 
-from timbertalk_cad.cad.read_bom import _check, _shape, _value, group_rows, round_mm, to_m3_text, volume_mismatches
+from timbertalk_cad.cad import build_parts
+from timbertalk_cad.cad.read_bom import _check, _dot, _shape, _value, group_rows, round_mm, to_m3_text, volume_mismatches
 
 GROUP_TYPE = "App::DocumentObjectGroup"
 CONNECTED_MM = 1
@@ -47,6 +49,34 @@ def read_parts(doc):
         if obj.TypeId != GROUP_TYPE and obj.Name not in grouped and _shape(obj) is not None:
             problems.append("{} ({}) gehört zu keiner Bauteilgruppe.".format(obj.Label, obj.Name))
     return parts, problems
+
+
+def list_parts(doc, parts):
+    """`parts` für result.json: die Bauteile, wie sie im Modell liegen, in der Reihenfolge im GLB."""
+    import FreeCAD as App  # nur im FreeCAD-Prozess verfügbar
+
+    result = []
+    for part in parts:
+        obj = doc.getObject(part["name"])
+        length, width, height = part["length"], part["q1"], part["q2"]
+        # Umkehrung von build_parts.build_model(): Länge = X der Box, Breite = Y, Höhe = Z.
+        start, end = ([round_mm(v) for v in obj.Placement.multVec(App.Vector(x, width / 2, height / 2))]
+                      for x in (0, length))
+        _, _, ey, ez = build_parts.part_axes(start, end)
+        turned = obj.Placement.Rotation.multVec(App.Vector(0, 1, 0))
+        roll = math.degrees(math.atan2(_dot(turned, ez), _dot(turned, ey)))
+        result.append({
+            "name": obj.Bauteilname,
+            "bauteil": part["bauteil"],
+            "material": part["material"],
+            "breite_mm": round_mm(width),
+            "hoehe_mm": round_mm(height),
+            "start": dict(zip(build_parts.AXES, start)),
+            "ende": dict(zip(build_parts.AXES, end)),
+            "drehung_grad": round_mm(roll),
+            "laenge_mm": round_mm(length),
+        })
+    return result
 
 
 def read_kennwerte(parts):

@@ -252,7 +252,7 @@ def usable_out_dir(job):
     return path
 
 
-def make_result(job, freecad_version, files=None, bom=None, kennwerte=None, checks=None, errors=None):
+def make_result(job, freecad_version, files=None, bom=None, kennwerte=None, checks=None, errors=None, parts=None):
     """result.json als dict im Format von docs/schnittstellen.md, Abschnitt 2.
 
     `ok` ist genau dann true, wenn es keine Fehler gibt.
@@ -267,6 +267,8 @@ def make_result(job, freecad_version, files=None, bom=None, kennwerte=None, chec
         "freecad_version": freecad_version,
         "files": dict(files or {}),
         "bom": list(bom or []),
+        # Bauteile des Modells in der Reihenfolge der Materialien im GLB.
+        "parts": list(parts or []),
         "kennwerte": dict(kennwerte or {}),
         "checks": list(checks or []),
         "errors": errors,
@@ -328,6 +330,17 @@ def write_outputs(doc, target_dir, outputs, bom, errors, *, fcstd_name=build_car
     return files
 
 
+def list_parts(read, errors):
+    """`parts` mit read() lesen. Gelingt das nicht, kommt export_failed in `errors`."""
+    if errors:
+        return []
+    try:
+        return read()
+    except Exception as exc:  # noqa: BLE001 – FreeCAD wirft verschiedene Fehlerarten
+        errors.append(make_error("export_failed", "Die Liste der Bauteile konnte nicht gelesen werden: {}".format(exc)))
+        return []
+
+
 def run(job_path, freecad_version):
     """Einen Auftrag abarbeiten. Ergebnis: (Zielordner, result-dict). Schreibt selbst nichts."""
     job_path = Path(job_path)
@@ -353,11 +366,12 @@ def run(job_path, freecad_version):
         # Stückliste aus dem gebauten Modell lesen (nicht berechnen).
         bom, kennwerte, checks, errors = read_bom.read_bom(doc, params, build_carport.rafter_count(params))
         files = write_outputs(doc, target_dir, job["outputs"], bom, errors)
+        parts = list_parts(lambda: read_bom.list_parts(doc), errors)
     finally:
         build_carport.close_model(doc)
 
     return target_dir, make_result(
-        job, freecad_version, files=files, bom=bom, kennwerte=kennwerte, checks=checks, errors=errors
+        job, freecad_version, files=files, bom=bom, kennwerte=kennwerte, checks=checks, errors=errors, parts=parts
     )
 
 

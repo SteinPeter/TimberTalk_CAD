@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from timbertalk_cad.cad import adapter
 from timbertalk_cad.settings import find_freecadcmd
 
 CAD_DIR = Path(__file__).resolve().parent
@@ -167,6 +168,7 @@ def test_one_space_result_matches_example(tmp_path):
 
     assert result["errors"] == []
     assert result["bom"] == example["bom"]
+    assert result["parts"] == example["parts"]
     brace_keys = {"unterkante_kopfband_mm"}
     assert {k: v for k, v in result["kennwerte"].items() if k not in brace_keys} == \
         {k: v for k, v in example["kennwerte"].items() if k not in brace_keys}
@@ -317,7 +319,15 @@ def mesh_nodes(gltf):
 
 
 def width_x_m(gltf):
-    """Ausdehnung des Modells in X (Meter) aus den Eckpunkten der POSITION-Bereiche."""
+    return extent_m(gltf, 0)
+
+
+def depth_m(gltf):
+    return extent_m(gltf, 2)
+
+
+def extent_m(gltf, row):
+    """Ausdehnung des Modells in einer Achse (Meter) aus den Eckpunkten der POSITION-Bereiche."""
     values = []
     for node, world in mesh_nodes(gltf):
         for primitive in gltf["meshes"][node["mesh"]]["primitives"]:
@@ -326,7 +336,7 @@ def width_x_m(gltf):
             for x in (low[0], high[0]):
                 for y in (low[1], high[1]):
                     for z in (low[2], high[2]):
-                        values.append(world[0] * x + world[4] * y + world[8] * z + world[12])
+                        values.append(world[row] * x + world[4 + row] * y + world[8 + row] * z + world[12 + row])
     return max(values) - min(values)
 
 
@@ -352,3 +362,62 @@ def test_glb_is_in_metres(tmp_path):
     gltf = read_glb(tmp_path / result["files"]["glb"])
 
     assert round(width_x_m(gltf) * 1000) == result["kennwerte"]["dachbreite_mm"]
+
+
+# --- Bauteilliste und Materialien (docs/features/bauteil-anklicken.md) --------------
+
+def assert_glb_matches_parts(gltf, parts):
+    """Material i gehört zu genau einem Mesh, und dieses liegt dort, wo parts[i] liegt."""
+    assert len(gltf["materials"]) == len(parts) > 0
+    centres = {}
+    for node, world in mesh_nodes(gltf):
+        primitives = gltf["meshes"][node["mesh"]]["primitives"]
+        [material] = {primitive["material"] for primitive in primitives}
+        boxes = [gltf["accessors"][primitive["attributes"]["POSITION"]] for primitive in primitives]
+        x, y, z = ((min(box["min"][i] for box in boxes) + max(box["max"][i] for box in boxes)) / 2 for i in range(3))
+        centres[material] = [world[row] * x + world[4 + row] * y + world[8 + row] * z + world[12 + row] for row in range(3)]
+    assert sorted(centres) == list(range(len(parts)))
+    for index, part in enumerate(parts):
+        x, y, z = ((part["start"][axis] + part["ende"][axis]) / 2 for axis in "xyz")
+        expected = [x / 1000, z / 1000, -y / 1000]  # glTF: Y zeigt nach oben
+        assert centres[index] == pytest.approx(expected, abs=0.0011), part["name"]
+
+
+@pytest.mark.freecad
+@pytest.mark.parametrize("name, changes", [
+    ("job_1_stellplatz_5grad.json", {}),
+    ("job_1_stellplatz_5grad.json", {"dachwinkel": 0, "lichte_breite": 3333}),
+    ("job_2_stellplaetze_25grad.json", {}),
+    ("job_2_stellplaetze_25grad.json", {"dachwinkel": 60, "sparren_hoehe": 60}),  # Sparren breiter als hoch
+], ids=["1-5", "1-0", "2-25", "2-60"])
+def test_carport_can_be_rebuilt_from_its_parts(tmp_path, name, changes):
+    job = json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
+    job = {**job, "params": {**job["params"], **changes}, "outputs": ["fcstd", "glb"], "out_dir": str(tmp_path / "carport")}
+    carport = adapter.run_job(job)
+    assert carport["ok"], carport["errors"]
+    assert_glb_matches_parts(read_glb(tmp_path / "carport" / carport["files"]["glb"]), carport["parts"])
+
+    parts = [{key: part[key] for key in part if key != "laenge_mm"} for part in carport["parts"]]
+    free = adapter.run_job({"job_version": 1, "design_id": 1, "parts": parts, "outputs": ["glb"],
+                            "out_dir": str(tmp_path / "frei")}, script="run_parts_job.py")
+
+    assert free["ok"], free["errors"]
+    sizes = {key: free["kennwerte"][key] for key in ("laenge_x_mm", "hoehe_z_mm")}
+    assert sizes == pytest.approx({
+        "laenge_x_mm": carport["kennwerte"]["dachbreite_mm"], "hoehe_z_mm": carport["kennwerte"]["gesamthoehe_mm"]}, abs=1)
+    depths = [depth_m(read_glb(tmp_path / folder / result["files"]["glb"]))
+              for folder, result in (("carport", carport), ("frei", free))]
+    assert depths[1] == pytest.approx(depths[0], abs=0.001)
+
+    def counts(result):
+        kinds = Counter()
+        for row in result["bom"]:
+            kinds[row["bauteil"]] += row["anzahl"]
+        return kinds
+
+    assert counts(free) == counts(carport) == Counter(part["bauteil"] for part in parts)
+    # Querschnitt und Länge je Bauteil wie in der Stückliste des Carports.
+    rows = Counter()
+    for part in carport["parts"]:
+        rows[(part["bauteil"], frozenset((part["breite_mm"], part["hoehe_mm"])), part["laenge_mm"])] += 1
+    assert rows == Counter({(r["bauteil"], frozenset(r["querschnitt_mm"]), r["laenge_mm"]): r["anzahl"] for r in carport["bom"]})

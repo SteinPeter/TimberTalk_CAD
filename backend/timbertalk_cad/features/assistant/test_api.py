@@ -32,6 +32,7 @@ def fake_build(monkeypatch):
         return {
             "ok": True, "files": {kind: f"{run.name}/datei.{kind}" for kind in job["outputs"]},
             "bom": [{"bauteil": "Pfosten"}], "errors": [],
+            "parts": [{**part, "laenge_mm": 1000} for part in job["parts"]],
             "kennwerte": {"volumen_gesamt_m3": "0.1", "anzahl_bauteile": len(job["parts"])},
             "checks": [{"id": "bauteile_verbunden", "ok": False, "meldung": "Ohne Verbindung: Sparren 1."},
                        {"id": "keine_durchdringung", "ok": True, "meldung": "Nichts steckt ineinander."}],
@@ -211,6 +212,24 @@ def test_build_of_an_older_database_is_not_shown(client, ai, fake_build, tmp_pat
     [path] = (tmp_path / "designs").rglob("result.json")
     path.write_text(json.dumps({**json.loads(path.read_text()), "version_created_at": "2025-01-01T00:00:00"}))
     assert client.get(url).json()["build"] is None
+
+
+def test_old_build_without_parts_is_shown_and_built_again(client, ai, fake_build, tmp_path):
+    url = new_design(client)
+    ai.replies = [answer_text(terrace_parts(), "Fertig.")]
+    send(client, url)
+    client.post(f"{url}/build")
+    assert client.get(url).json()["build"]["parts"][0]["name"] == "Pfosten vorne 1"
+    [path] = (tmp_path / "designs").rglob("result.json")
+    result = json.loads(path.read_text())
+    del result["parts"]
+    path.write_text(json.dumps(result))
+
+    build = client.get(url).json()["build"]
+    assert (build["status"], build["parts"]) == ("ok", None)
+    assert client.get(f"{url}/files/glb").status_code == 200
+    client.post(f"{url}/build")
+    assert len(fake_build) == 2 and len(client.get(url).json()["build"]["parts"]) == 16
 
 
 def test_unknown_design_and_missing_database(client, ai, monkeypatch, tmp_path):

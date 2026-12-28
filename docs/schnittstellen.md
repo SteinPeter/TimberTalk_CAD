@@ -311,7 +311,7 @@ Dasselbe Format in der Antwort der KI (`teile`) und in `job.json` (`parts`). `ca
 |---|---|---|
 | `name` | str | Eindeutig, 1 bis 40 Zeichen, keine Steuerzeichen |
 | `bauteil`, `material` | str | Wie `name`, aber nicht eindeutig. Danach wird die Stückliste zusammengefasst. |
-| `breite_mm`, `hoehe_mm` | int | Querschnitt, 1 bis 2000. Liegend und schräg: Breite waagerecht, Höhe hoch. Senkrecht: Breite entlang X, Höhe entlang Y. |
+| `breite_mm`, `hoehe_mm` | int | Querschnitt, 1 bis 30000. Liegend und schräg: Breite waagerecht, Höhe hoch. Senkrecht: Breite entlang X, Höhe entlang Y. |
 | `start`, `ende` | {x, y, z} | Punkte auf der Mittelachse in mm (int), −30.000 bis 30.000, nicht gleich. X rechts, Y hinten, Z oben, Boden bei Z = 0. |
 | `drehung_grad` | int | Drehung um die Mittelachse, −180 bis 180 |
 
