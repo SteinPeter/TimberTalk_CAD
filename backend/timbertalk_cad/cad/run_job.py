@@ -186,8 +186,24 @@ def check_fields(job):
     return errors
 
 
-def read_job(job_path):
-    """job.json lesen und die Form prüfen. Ergebnis: (job oder None, Fehlerliste)."""
+def check_missing(job, required):
+    """Fehlerliste (`job_invalid`) für fehlende Felder."""
+    missing = [field for field in required if field not in job]
+    if missing:
+        return [make_error("job_invalid", "In job.json fehlen die Felder: " + ", ".join(missing) + ".")]
+    return []
+
+
+def check_out_dir(job):
+    if "out_dir" in job and usable_out_dir(job) is None:
+        return [make_error(
+            "job_invalid", "out_dir muss ein vorhandener Ordner mit absolutem Pfad sein: {!r}".format(job.get("out_dir"))
+        )]
+    return []
+
+
+def load_job(job_path):
+    """job.json lesen und die Version prüfen. Ergebnis: (job oder None, Fehlerliste)."""
     job_path = Path(job_path)
     if not job_path.is_file():
         return None, [make_error("job_invalid", "Die Auftragsdatei job.json fehlt: {}".format(job_path))]
@@ -204,12 +220,16 @@ def read_job(job_path):
         return job, [make_error(
             "job_invalid", "job_version {!r} wird nicht unterstützt, erwartet wird {}.".format(version, JOB_VERSION)
         )]
+    return job, []
 
-    errors = []
-    missing = [field for field in REQUIRED_FIELDS if field not in job]
-    if missing:
-        errors.append(make_error("job_invalid", "In job.json fehlen die Felder: " + ", ".join(missing) + "."))
 
+def read_job(job_path):
+    """job.json lesen und die Form prüfen. Ergebnis: (job oder None, Fehlerliste)."""
+    job, errors = load_job(job_path)
+    if errors:
+        return job, errors
+
+    errors = check_missing(job, REQUIRED_FIELDS)
     params = job.get("params")
     if "params" in job and not isinstance(params, dict):
         errors.append(make_error("job_invalid", "params muss ein JSON-Objekt sein."))
@@ -217,11 +237,7 @@ def read_job(job_path):
         errors.extend(check_params(params))
 
     errors.extend(check_fields(job))
-
-    if "out_dir" in job and usable_out_dir(job) is None:
-        errors.append(make_error(
-            "job_invalid", "out_dir muss ein vorhandener Ordner mit absolutem Pfad sein: {!r}".format(job.get("out_dir"))
-        ))
+    errors.extend(check_out_dir(job))
     return job, errors
 
 
@@ -286,6 +302,32 @@ def write_result(directory, result):
     return target
 
 
+def write_outputs(doc, target_dir, outputs, bom, errors, *, fcstd_name=build_carport.FCSTD_NAME,
+                  glb_name=export_glb.FILENAME, glb_parts=None, title=export_bom.TITLE):
+    """Angeforderte Dateien schreiben. Gibt `files` zurück und ergänzt `errors` um export_failed."""
+    files = {}
+    try:
+        if "fcstd" in outputs:
+            # Auch bei bom_mismatch speichern: Die Datei hilft bei der Fehlersuche.
+            files["fcstd"] = build_carport.save_model(doc, target_dir, fcstd_name)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(make_error("export_failed", "{} konnte nicht gespeichert werden: {}".format(fcstd_name, exc)))
+    bom_ok = not any(error["code"] == "bom_mismatch" for error in errors)
+    for kind in outputs:
+        if kind == "glb" and bom_ok:
+            # export_glb prüft selbst, dass jedes Bauteil der Stückliste als Mesh im GLB steht.
+            try:
+                files["glb"] = export_glb.export_glb(doc, target_dir, glb_parts, glb_name)
+            except Exception as exc:  # noqa: BLE001 – FreeCAD wirft verschiedene Fehlerarten
+                errors.append(make_error("export_failed", "GLB konnte nicht gespeichert werden: {}".format(exc)))
+        elif kind in export_bom.FILENAMES and bom_ok:
+            try:
+                files[kind] = export_bom.export_bom(kind, target_dir, bom, title)
+            except (OSError, ValueError) as exc:
+                errors.append(make_error("export_failed", f"{kind.upper()} konnte nicht gespeichert werden: {exc}"))
+    return files
+
+
 def run(job_path, freecad_version):
     """Einen Auftrag abarbeiten. Ergebnis: (Zielordner, result-dict). Schreibt selbst nichts."""
     job_path = Path(job_path)
@@ -307,29 +349,10 @@ def run(job_path, freecad_version):
             make_error("build_failed", "Das Modell ließ sich nicht bauen: {}".format(exc)),
         ])
 
-    files = {}
     try:
         # Stückliste aus dem gebauten Modell lesen (nicht berechnen).
         bom, kennwerte, checks, errors = read_bom.read_bom(doc, params, build_carport.rafter_count(params))
-        try:
-            if "fcstd" in job["outputs"]:
-                # Auch bei bom_mismatch speichern: Die Datei hilft bei der Fehlersuche.
-                files["fcstd"] = build_carport.save_model(doc, target_dir)
-        except Exception as exc:  # noqa: BLE001
-            errors.append(make_error("export_failed", "carport.FCStd konnte nicht gespeichert werden: {}".format(exc)))
-        bom_ok = not any(error["code"] == "bom_mismatch" for error in errors)
-        for kind in job["outputs"]:
-            if kind == "glb" and bom_ok:
-                # export_glb prüft selbst, dass jedes Bauteil der Stückliste als Mesh im GLB steht.
-                try:
-                    files["glb"] = export_glb.export_glb(doc, target_dir)
-                except Exception as exc:  # noqa: BLE001 – FreeCAD wirft verschiedene Fehlerarten
-                    errors.append(make_error("export_failed", "GLB konnte nicht gespeichert werden: {}".format(exc)))
-            elif kind in export_bom.FILENAMES and bom_ok:
-                try:
-                    files[kind] = export_bom.export_bom(kind, target_dir, bom)
-                except (OSError, ValueError) as exc:
-                    errors.append(make_error("export_failed", f"{kind.upper()} konnte nicht gespeichert werden: {exc}"))
+        files = write_outputs(doc, target_dir, job["outputs"], bom, errors)
     finally:
         build_carport.close_model(doc)
 
@@ -338,8 +361,11 @@ def run(job_path, freecad_version):
     )
 
 
-def main():
-    """Nur in freecadcmd: Version von FreeCAD lesen, Auftrag abarbeiten, result.json schreiben."""
+def main(run=run):
+    """Nur in freecadcmd: Version von FreeCAD lesen, Auftrag abarbeiten, result.json schreiben.
+
+    `run` bearbeitet den Auftrag; run_parts_job.py übergibt hier seine eigene Funktion.
+    """
     import FreeCAD as App  # erst hier: die übrigen Funktionen laufen auch ohne FreeCAD
 
     # freecadcmd schreibt unter Windows in der ANSI-Codepage (z. B. GBK). Ein „ü“ in einer

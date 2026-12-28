@@ -88,3 +88,30 @@ COMMON_ANSWERS = {
 }
 DEMO_ONE = {**COMMON_ANSWERS, "parking_spaces": 1, "inner_width": 3200, "roof_pitch": 5}
 DEMO_TWO = {**COMMON_ANSWERS, "parking_spaces": 2, "inner_width": 6200, "roof_pitch": 25}
+
+
+# --- Freies Modell ----------------------------------------------------------------
+
+
+def make_part(name, start, end, section=(100, 100), kind="Balken", material="KVH Fichte", roll=0) -> dict:
+    """Ein Bauteil im Format der KI-Antwort und von job.json."""
+    return {
+        "name": name, "bauteil": kind, "material": material, "breite_mm": section[0], "hoehe_mm": section[1],
+        "start": dict(zip("xyz", start)), "ende": dict(zip("xyz", end)), "drehung_grad": roll,
+    }
+
+
+def terrace_parts() -> list[dict]:
+    """Terrassendach wie in den Zielbildern: 16 Bauteile, schräge Sparren, zwei Kopfbänder."""
+    parts = []
+    for number, x in enumerate((60, 2000, 3940), start=1):
+        parts.append(make_part(f"Pfosten vorne {number}", (x, 60, 0), (x, 60, 2200), (120, 120), "Pfosten"))
+        parts.append(make_part(f"Pfosten hinten {number}", (x, 2940, 0), (x, 2940, 2700), (120, 120), "Pfosten"))
+    parts.append(make_part("Pfette vorne", (0, 60, 2300), (4000, 60, 2300), (120, 200), "Pfette"))
+    parts.append(make_part("Pfette hinten", (0, 2940, 2800), (4000, 2940, 2800), (120, 200), "Pfette"))
+    for number in range(6):
+        x = 40 + 784 * number
+        parts.append(make_part(f"Sparren {number + 1}", (x, -300, 2419), (x, 3300, 3044), (80, 160), "Sparren"))
+    parts.append(make_part("Kopfband links", (120, 60, 1720), (600, 60, 2200), (80, 100), "Kopfband"))
+    parts.append(make_part("Kopfband rechts", (3880, 60, 1720), (3400, 60, 2200), (80, 100), "Kopfband"))
+    return parts

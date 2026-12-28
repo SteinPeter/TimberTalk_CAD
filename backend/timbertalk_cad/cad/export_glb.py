@@ -47,17 +47,20 @@ def _validate_glb(path, expected_count):
                 raise ValueError("Ein GLB-Mesh enthält weniger als drei Eckpunkte.")
 
 
-def export_glb(doc, target_dir):
-    """Exportiert carport.glb und gibt den relativen Dateinamen zurück.
+def export_glb(doc, target_dir, parts=None, filename=FILENAME):
+    """Exportiert die Bauteile als GLB und gibt den relativen Dateinamen zurück.
+
+    Ohne `parts` werden die Bauteile aus den Carport-Gruppen gelesen.
 
     Bei Fehlern wird eine Exception ausgelöst. Der Runner meldet sie als
     export_failed und nimmt die Datei erst nach Erfolg in result.json auf.
     """
     import Import  # Nur im FreeCAD-Prozess verfügbar.
 
-    parts, problems = read_bom.read_parts(doc)
-    if problems:
-        raise ValueError(" ".join(problems))
+    if parts is None:
+        parts, problems = read_bom.read_parts(doc)
+        if problems:
+            raise ValueError(" ".join(problems))
     if not parts:
         raise ValueError("Das Modell enthält keine exportierbaren Stücklistenbauteile.")
 
@@ -70,8 +73,8 @@ def export_glb(doc, target_dir):
 
     target_dir = Path(target_dir)
     with TemporaryDirectory(prefix="glb-", dir=target_dir) as temporary_dir:
-        temporary_file = Path(temporary_dir) / FILENAME
+        temporary_file = Path(temporary_dir) / filename
         Import.export(objects, str(temporary_file))
         _validate_glb(temporary_file, len(objects))
-        temporary_file.replace(target_dir / FILENAME)
-    return FILENAME
+        temporary_file.replace(target_dir / filename)
+    return filename

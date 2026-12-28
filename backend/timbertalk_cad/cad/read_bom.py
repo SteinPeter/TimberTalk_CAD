@@ -147,7 +147,7 @@ def volume_mismatches(parts):
 
 
 def group_rows(parts):
-    """Gleiche Bauteile (Bauteil, Querschnitt, Länge – in ganzen mm) zu Stücklistenzeilen zusammenfassen.
+    """Gleiche Bauteile (Bauteil, Material, Querschnitt, Länge – in ganzen mm) zu Stücklistenzeilen zusammenfassen.
 
     Reihenfolge: wie die Gruppen, darin wie das erste Bauteil der Zeile im Modell.
     """
@@ -155,7 +155,7 @@ def group_rows(parts):
     for part in parts:
         section = [round_mm(part["q1"]), round_mm(part["q2"])]
         length = round_mm(part["length"])
-        key = (part["bauteil"], section[0], section[1], length)
+        key = (part["bauteil"], part["material"], section[0], section[1], length)
         if key not in rows:
             rows[key] = {
                 "bauteil": part["bauteil"],
