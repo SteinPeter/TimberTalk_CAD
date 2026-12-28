@@ -1,13 +1,17 @@
 """Einstellungen aus Umgebungsvariablen bzw. .env."""
 
+import os
 import shutil
 from pathlib import Path
 
+from dotenv import dotenv_values
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Namen, unter denen freecadcmd auf dem PATH gesucht wird, wenn
 # TIMBERTALK_FREECADCMD leer ist: Linux/macOS, Windows, Snap-Paket (Ubuntu).
 FREECADCMD_NAMES = ("freecadcmd", "FreeCADCmd", "FreeCADCmd.exe", "freecad.cmd")
+
+ENV_FILE = ".env"
 
 
 class Settings(BaseSettings):
@@ -24,12 +28,23 @@ class Settings(BaseSettings):
     # Wird hier nicht angelegt. Umgebungsvariable: TIMBERTALK_DESIGNS_DIR
     designs_dir: Path = Path("data/designs")
 
-    model_config = SettingsConfigDict(env_prefix="TIMBERTALK_", env_file=".env")
+    # extra="ignore": In .env stehen auch die Schlüssel der KIs, die keine Einstellungen sind.
+    model_config = SettingsConfigDict(env_prefix="TIMBERTALK_", env_file=ENV_FILE, extra="ignore")
 
 
 def get_settings() -> Settings:
     # Bei jedem Aufruf neu lesen, damit Tests die Umgebungsvariable setzen können.
     return Settings()
+
+
+def read_key(name: str) -> str:
+    """Schlüssel einer KI: erst Umgebungsvariable (auch eine leere zählt), dann .env. Sonst "".
+
+    Wird bei jedem Aufruf neu gelesen und nirgends gespeichert.
+    """
+    if name in os.environ:
+        return os.environ[name].strip()
+    return (dotenv_values(ENV_FILE, interpolate=False).get(name) or "").strip()
 
 
 def find_freecadcmd() -> Path | None:

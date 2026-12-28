@@ -9,6 +9,8 @@ dependencies = [
     "pydantic-settings",
     "pyyaml",
     "uvicorn",
+    "anthropic>=2.25,<3",
+    "openai>=3.76,<4",
 ]
 
 [project.optional-dependencies]
@@ -22,7 +24,7 @@ build-backend = "setuptools.build_meta"
 include = ["timbertalk_cad*"]
 
 [tool.setuptools.package-data]
-timbertalk_cad = ["seeds/*.yaml", "migrations/*.sql"]
+timbertalk_cad = ["seeds/*.yaml", "migrations/*.sql", "features/assistant/*.yaml", "features/assistant/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["timbertalk_cad"]
