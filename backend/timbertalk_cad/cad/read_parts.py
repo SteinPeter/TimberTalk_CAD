@@ -1,0 +1,165 @@
+"""Stückliste, Kennwerte und Hinweise eines freien Modells, gelesen aus dem FreeCAD-Dokument.
+
+Wie read_bom.py: Es wird nur gelesen, was im Modell steht, nie der Auftrag. Dieses Modul
+importiert FreeCAD nicht und lässt sich deshalb mit nachgebauten Objekten testen.
+"""
+
+import time
+from decimal import Decimal
+
+from timbertalk_cad.cad.read_bom import _check, _shape, _value, group_rows, round_mm, to_m3_text, volume_mismatches
+
+GROUP_TYPE = "App::DocumentObjectGroup"
+CONNECTED_MM = 1
+OVERLAP_SHARE = 0.1
+MAX_NAMED = 10
+# Der Abstand zweier Körper kostet mehrere Millisekunden, bei 200 Teilen gibt es 19.900 Paare.
+# Die Hinweise dürfen den Bau nicht ins Zeitlimit des Adapters (120 s) treiben.
+HINT_SECONDS = 40
+
+
+def read_parts(doc):
+    """Alle Bauteile aus den Gruppen lesen. Ergebnis: (Bauteile, Probleme)."""
+    parts, problems, grouped = [], [], set()
+    for group in doc.Objects:
+        if group.TypeId != GROUP_TYPE:
+            continue
+        for obj in group.Group:
+            grouped.add(obj.Name)
+            shape = _shape(obj)
+            if obj.TypeId != "Part::Box" or shape is None or not shape.isValid() or len(shape.Solids) != 1:
+                problems.append("{} hat keine gültige Quaderform.".format(obj.Label))
+                continue
+            length, width, height = (_value(getattr(obj, edge)) for edge in ("Length", "Width", "Height"))
+            parts.append({
+                "name": obj.Name,
+                "label": obj.Label,
+                "bauteil": group.Bauteilart,
+                "material": obj.Material,
+                "q1": width,
+                "q2": height,
+                "length": length,
+                "volume_mm3": Decimal(repr(float(shape.Volume))),
+                "expected_mm3": width * height * length,
+                "shape": shape,
+            })
+    for obj in doc.Objects:
+        if obj.TypeId != GROUP_TYPE and obj.Name not in grouped and _shape(obj) is not None:
+            problems.append("{} ({}) gehört zu keiner Bauteilgruppe.".format(obj.Label, obj.Name))
+    return parts, problems
+
+
+def read_kennwerte(parts):
+    """Außenmaße, Anzahl und Volumen des gebauten Modells."""
+    boxes = [part["shape"].optimalBoundingBox() for part in parts]
+
+    def size(low, high):
+        return round_mm(max(getattr(box, high) for box in boxes) - min(getattr(box, low) for box in boxes))
+
+    return {
+        "laenge_x_mm": size("XMin", "XMax"),
+        "tiefe_y_mm": size("YMin", "YMax"),
+        "hoehe_z_mm": size("ZMin", "ZMax"),
+        "anzahl_bauteile": len(parts),
+        "volumen_gesamt_m3": to_m3_text(sum((part["volume_mm3"] for part in parts), Decimal(0))),
+    }
+
+
+def _box_overlaps(a, b):
+    """Überdeckung zweier BoundBoxen je Achse in mm, negativ = Abstand."""
+    return [
+        min(getattr(a, axis + "Max"), getattr(b, axis + "Max")) - max(getattr(a, axis + "Min"), getattr(b, axis + "Min"))
+        for axis in "XYZ"
+    ]
+
+
+def compare_parts(parts, seconds=HINT_SECONDS, clock=time.monotonic):
+    """Alle Paare vergleichen. Ergebnis: (unverbundene Namen, Paare mit Durchdringung, vollständig?)."""
+    deadline = clock() + seconds
+    shapes = [part["shape"] for part in parts]
+    boxes = [shape.BoundBox for shape in shapes]
+    root = list(range(len(parts)))  # Bauteile mit derselben Wurzel hängen zusammen.
+
+    def find(index):
+        while root[index] != index:
+            index = root[index]
+        return index
+
+    overlapping, near, complete = [], [], True
+    for i in range(len(parts)):
+        for j in range(i + 1, len(parts)):
+            overlaps = _box_overlaps(boxes[i], boxes[j])
+            if min(overlaps) < -CONNECTED_MM:
+                continue
+            near.append((i, j))
+            limit = OVERLAP_SHARE * min(float(parts[i]["volume_mm3"]), float(parts[j]["volume_mm3"]))
+            # Das gemeinsame Volumen ist nie größer als die Überdeckung der BoundBoxen.
+            if min(overlaps) <= 0 or overlaps[0] * overlaps[1] * overlaps[2] <= limit:
+                continue
+            if clock() > deadline:
+                complete = False
+                continue
+            common = shapes[i].common(shapes[j]).Volume
+            if common > 0:
+                root[find(j)] = find(i)
+            if common > limit:
+                overlapping.append((parts[i]["label"], parts[j]["label"]))
+    for i, j in near:
+        if find(i) == find(j):
+            continue
+        if clock() > deadline:
+            complete = False
+            break
+        if shapes[i].distToShape(shapes[j])[0] <= CONNECTED_MM:
+            root[find(j)] = find(i)
+
+    groups = {}
+    for index in range(len(parts)):
+        groups.setdefault(find(index), []).append(index)
+    largest = max(groups.values(), key=len) if groups else []
+    loose = [part["label"] for index, part in enumerate(parts) if index not in largest]
+    return loose, overlapping, complete
+
+
+def _listing(items):
+    """Höchstens 10 Einträge nennen, danach „und n weitere“."""
+    text = ", ".join(items[:MAX_NAMED])
+    rest = len(items) - MAX_NAMED
+    return "{} und {} weitere".format(text, rest) if rest > 0 else text
+
+
+def make_hints(parts):
+    """Hinweise in `checks`. Sie brechen den Bau nie ab, auch nicht, wenn FreeCAD dabei scheitert."""
+    try:
+        loose, overlapping, complete = compare_parts(parts)
+    except Exception:  # noqa: BLE001 – FreeCAD wirft verschiedene Fehlerarten
+        loose, overlapping, complete = [], [], False
+    unknown = "{} nicht für alle Bauteile geprüft werden."
+    if loose and complete:
+        connected = _check("bauteile_verbunden", False, "Ohne Verbindung zum übrigen Modell: {}.".format(_listing(loose)))
+    elif not complete:
+        connected = _check("bauteile_verbunden", False, unknown.format("Ob alles verbunden ist, konnte"))
+    else:
+        connected = _check("bauteile_verbunden", True, "Alle Bauteile sind miteinander verbunden.")
+    if overlapping:
+        pairs = _listing(["{} mit {}".format(*pair) for pair in overlapping])
+        separate = _check("keine_durchdringung", False, "Diese Bauteile stecken ineinander: {}.".format(pairs))
+    elif not complete:
+        separate = _check("keine_durchdringung", False, unknown.format("Ob Bauteile ineinanderstecken, konnte"))
+    else:
+        separate = _check("keine_durchdringung", True, "Keine Bauteile stecken deutlich ineinander.")
+    return [connected, separate]
+
+
+def read_model(doc, expected_count):
+    """Ergebnis wie read_bom.read_bom, dazu die Bauteile für den GLB-Export."""
+    parts, problems = read_parts(doc)
+    if len(parts) != expected_count:
+        problems.append("Im Modell stehen {} Bauteile, erwartet sind {}.".format(len(parts), expected_count))
+    wrong = volume_mismatches(parts)
+    if wrong:
+        problems.append("CAD-Volumen passt nicht zu den Bauteilmaßen bei: {}.".format(_listing(wrong)))
+    errors = [{"code": "bom_mismatch", "meldung": problem} for problem in problems]
+    if errors:
+        return parts, group_rows(parts), {}, [], errors
+    return parts, group_rows(parts), read_kennwerte(parts), make_hints(parts), errors

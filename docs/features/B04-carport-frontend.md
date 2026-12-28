@@ -25,3 +25,5 @@ Der Viewer nutzt ein GLB aus der Entwurfs-API, sobald die Datei verfügbar ist. 
 ## Technische Einbindung
 
 FastAPI liefert Oberfläche und API unter derselben Adresse aus. Das Formular verwendet die vom Backend ermittelten sichtbaren Knoten. Jedes Speichern ersetzt sämtliche Antworten und Bestätigungen. Der 3D-Viewer wird über eine fest versionierte CDN-Adresse geladen.
+
+Das Aussehen folgt seit `feature/design-team-a` dem Design von Team A, siehe [Oberfläche im Design von Team A](oberflaeche-wie-team-a.md).

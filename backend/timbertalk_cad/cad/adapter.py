@@ -44,11 +44,12 @@ def _output_tail(output, limit=2000):
     return (output or b"").decode("utf-8", errors="replace").strip()[-limit:] or "(leer)"
 
 
-def run_job(job: dict, *, timeout_s: float = 120) -> dict:
+def run_job(job: dict, *, script: str = "run_job.py", timeout_s: float = 120) -> dict:
     """Führt einen Auftrag im angegebenen Entwurfsordner aus.
 
     Artefakte landen in einem eigenen Laufunterordner. Die zurückgegebenen
-    Dateipfade sind relativ zum Entwurfsordner.
+    Dateipfade sind relativ zum Entwurfsordner. `script` ist das Einstiegsskript in cad/
+    (run_parts_job.py für freie Modelle).
     """
     executable = find_freecadcmd()
     if executable is None:
@@ -69,7 +70,7 @@ def run_job(job: dict, *, timeout_s: float = 120) -> dict:
             cfg = Path(config)
             process = subprocess.run(
                 [str(executable.absolute()), "--user-cfg", str(cfg / "user.cfg"),
-                 "--system-cfg", str(cfg / "system.cfg"), "run_job.py"],
+                 "--system-cfg", str(cfg / "system.cfg"), script],
                 cwd=CAD_DIR, env={**os.environ, "TIMBERTALK_JOB": str(job_path)},
                 capture_output=True, timeout=timeout_s, check=False,
             )

@@ -259,13 +259,13 @@ def _add_parts(doc, spaces, rafters):
             axis="1; 0; 0", angle="Params.dachwinkel")
 
 
-def save_model(doc, out_dir):
-    """Modell als carport.FCStd nach out_dir speichern (nur saveAs). Gibt den Dateinamen zurück."""
-    target = Path(out_dir) / FCSTD_NAME
+def save_model(doc, out_dir, name=FCSTD_NAME):
+    """Modell unter `name` nach out_dir speichern (nur saveAs). Gibt den Dateinamen zurück."""
+    target = Path(out_dir) / name
     doc.saveAs(str(target))
     if not target.is_file():
         raise OSError("{} wurde nicht geschrieben.".format(target))
-    return FCSTD_NAME
+    return name
 
 
 def close_model(doc):

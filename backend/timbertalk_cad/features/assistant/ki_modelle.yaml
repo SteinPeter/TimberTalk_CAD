@@ -1,0 +1,49 @@
+# Neue KI: Eintrag ergänzen, Schlüssel in backend/.env eintragen, Server neu starten.
+- id: claude-sonnet
+  label: Claude Sonnet 5.6
+  provider: anthropic
+  model: claude-sonnet-5-6
+  key_env: TIMBERTALK_ANTHROPIC_API_KEY
+- id: claude-opus
+  label: Claude Opus 5.6
+  provider: anthropic
+  model: claude-opus-5-6
+  key_env: TIMBERTALK_ANTHROPIC_API_KEY
+- id: claude-haiku
+  label: Claude Haiku 5.5
+  provider: anthropic
+  model: claude-haiku-5-5
+  key_env: TIMBERTALK_ANTHROPIC_API_KEY
+- id: deepseek
+  label: DeepSeek Flash
+  provider: openai
+  base_url: https://api.deepseek.com
+  model: deepseek-flash
+  key_env: TIMBERTALK_DEEPSEEK_API_KEY
+  json_format: json_object
+  limit_param: max_tokens
+- id: qwen
+  label: Qwen Plus
+  provider: openai
+  base_url: https://dashscope-intl.aliyuncs.com/compatible-mode/v1  # in der Alibaba-Konsole prüfen
+  model: qwen-plus
+  key_env: TIMBERTALK_QWEN_API_KEY
+  json_format: json_object
+  limit_param: max_tokens
+- id: openai
+  label: OpenAI GPT-6 Astra
+  provider: openai
+  base_url: https://api.openai.com/v1
+  model: gpt-6-astra
+  key_env: TIMBERTALK_OPENAI_API_KEY
+  json_format: json_schema
+  limit_param: max_completion_tokens
+# Beispiel für den Uni-Rechner (Ollama), ohne Schlüssel:
+# - id: uni
+#   label: Uni-Rechner
+#   provider: openai
+#   base_url: http://127.0.0.1:11434/v1
+#   model: <Name des Modells>
+#   key_env: null
+#   json_format: json_object
+#   limit_param: max_tokens
