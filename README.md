@@ -1,6 +1,7 @@
 # TimberTalk CAD
 
 Modul B von TimberTalk: Eine KI beantwortet einen Entscheidungsbaum, und daraus entstehen ein parametrisches Modell, eine CAD-Datei und die Stückliste.
+Daneben gibt es ein freies Modell: Man beschreibt ein Bauwerk in eigenen Worten, die KI liefert eine Bauteilliste, und unser Code baut daraus Modell und Stückliste.
 Das Repo läuft später als Addon und liest die SQLite-Datenbank von Modul A (Team A).
 
 ## Starten und testen
@@ -26,6 +27,8 @@ Antworten der API und Fehlercodes: `docs/schnittstellen.md`, Abschnitt 3. `GET /
 
 Ist ein Entwurf vollständig und baubar, startet „Modell bauen“ den FreeCAD-Lauf (bis zu 120 s). Danach zeigt die Seite das echte 3D-Modell, Hinweise (z. B. überschrittene Außenmaße), die Stückliste und vier Downloads (PDF, CSV, FCStd, GLB). Die Entwurfsnummer steht als `?entwurf=<id>` in der Adresse, deshalb bleibt der Entwurf beim Neuladen erhalten.
 
+Über den Umschalter oben kommt man zum zweiten Bereich „Freies Modell mit KI“ (`?modell=<id>`). Skripte: `app.js` (Fragebogen), `ki.js` (freies Modell), `gemeinsam.js` (Anfragen, 3D-Ansicht, Stückliste, Downloads). Es sind ES-Module ohne Build-Schritt.
+
 ### Demo-Modell
 Solange der aktuelle Antwortstand eines Entwurfs nicht gebaut ist, zeigt das Frontend `frontend/demo/carport_demo.glb` (grober Carport „1 Stellplatz, 5°“, ohne Kopfbänder, nicht maßhaltig). Bei laufendem Server: http://127.0.0.1:8000/demo/carport_demo.glb (`model/gltf-binary`). Ansehen z. B. mit `<model-viewer>`, three.js oder https://gltf-viewer.donmccurdy.com/ (Datei hineinziehen).
 - Meter, Y nach oben, steht auf dem Boden, um den Ursprung zentriert. Vorne (niedrige Seite) zeigt nach +Z.
@@ -36,6 +39,25 @@ Neu erzeugen (im Ordner `backend/`, nur Standardbibliothek):
 uv run python scripts/make_demo_glb.py
 ```
 Ein Test prüft, dass die eingecheckte Datei zum Skript passt; nach einer Änderung am Skript die GLB mit einchecken.
+
+## KI einrichten
+Der Carport-Fragebogen läuft ohne KI. Für „Freies Modell mit KI“ braucht es mindestens einen Schlüssel.
+
+**Schlüssel eintragen:** Beim Anbieter einen API-Schlüssel anlegen und **dort ein Ausgabenlimit setzen**. Den Schlüssel in `backend/.env` eintragen (Namen siehe `.env.example`), dann die Seite neu laden:
+```
+TIMBERTALK_ANTHROPIC_API_KEY=…
+```
+Schlüssel stehen nur in `backend/.env`, nie in `.env.example`, im Code oder in einem Issue: Das Repo ist öffentlich. Eine gesetzte Umgebungsvariable gleichen Namens geht vor, auch eine leere.
+
+**Neue KI ergänzen:** Eintrag in `backend/timbertalk_cad/features/assistant/ki_modelle.yaml`, Schlüssel in `backend/.env`. `provider: anthropic` ist für Claude, `provider: openai` für alle Anbieter mit OpenAI-kompatibler Schnittstelle, auch Ollama auf dem Uni-Rechner (Beispiel in der Datei). Was die KI gesagt bekommt, steht in `systemtext.md` daneben und lässt sich ohne Python ändern.
+
+**Kosten:** Jede Nachricht kostet beim Anbieter Geld. Die Seite zeigt die Token je Modell, Korrekturversuche eingerechnet. Token gescheiterter Anfragen stehen nur im Protokoll des Servers. Ein Limit in Euro gibt es bei uns nicht, nur beim Anbieter.
+
+**Datenschutz:** Text, Verlauf und Bauteilliste gehen an den Anbieter der gewählten KI. Keine Kundendaten eingeben.
+
+**Nicht ins Netz stellen:** Den Server mit Schlüssel nicht mit `--host 0.0.0.0` starten. Es gibt keine Anmeldung, jeder im Netz könnte auf eure Kosten fragen.
+
+**Tests** erreichen nie eine echte KI: `conftest.py` leert alle Schlüssel, geprüft wird gegen einen lokalen Testserver.
 
 ## FreeCAD
 FreeCAD läuft nie im Webserver, sondern als eigener Prozess `freecadcmd` (siehe `CLAUDE.md`). Das Backend sucht es so:
@@ -99,4 +121,5 @@ Die CSV-Datei verwendet Semikolon und Dezimalkomma für deutsches Excel. Die JSO
 - **Knoten** – eine einzelne Frage im Entscheidungsbaum mit ihren erlaubten Antworten.
 - **Entwurf** – ein konkretes Projekt: die gegebenen Antworten und die daraus berechneten Parameter.
 - **Bauteilliste** – alle Bauteile des gebauten CAD-Modells eines Entwurfs mit Maßen in mm, gelesen aus dem FreeCAD-Modell.
+- **Freies Modell** – ein mit der KI beschriebenes Bauwerk samt Gespräch. Jede Antwort mit Bauteilen ist eine eigene Version mit eigenem Ordner `data/designs/ki-<id>/<nachricht-id>/`.
 - **Stückliste** – die Bauteilliste zusammengefasst nach Bauteil, Querschnitt und Länge (Material, Menge, Volumen; später Preis). Quelle ist immer das CAD-Modell.

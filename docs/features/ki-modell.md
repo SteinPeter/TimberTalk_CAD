@@ -322,12 +322,14 @@ Aussehen nach den Zielbildern, nur mit den vorhandenen Farben und Klassen. Keine
 
 ## Abnahme
 
-- [ ] Ohne Schlüssel startet alles, der Carport läuft wie vorher, der KI-Bereich erklärt, was fehlt.
-- [ ] Mit einer Test-KI (lokaler Server): beschreiben, Rückfrage, Modell, Änderung, vier Downloads.
-- [ ] Hell, dunkel und 375 px breit wie in den Zielbildern, ohne seitliches Scrollen.
-- [ ] Neuladen behält Verlauf und Modell.
-- [ ] `git grep -nE "sk-[A-Za-z0-9_-]{12,}"` findet nichts.
-- [ ] Alle Tests grün, auch in CI (dort ohne FreeCAD).
+- [x] Ohne Schlüssel startet alles, der Carport läuft wie vorher, der KI-Bereich erklärt, was fehlt.
+- [x] Mit einer Test-KI (lokaler Server): beschreiben, Rückfrage, Modell, Änderung, vier Downloads.
+- [x] Hell, dunkel und 375 px breit wie in den Zielbildern, ohne seitliches Scrollen.
+- [x] Neuladen behält Verlauf und Modell.
+- [x] `git grep -nE "sk-[A-Za-z0-9_-]{12,}"` findet nichts.
+- [x] Alle Tests grün, auch in CI (dort ohne FreeCAD).
+
+Haken gesetzt am 28.12.2026 (Linux, Firefox ohne Fenster, FreeCAD als Snap, 486 Tests). Den CI-Lauf haben wir mit einer frischen Installation ohne FreeCAD nachgestellt; der echte läuft nach dem Push. Nicht geprüft: echte KI, Chrome, Safari, echtes Handy, Bildschirmleser.
 
 ## Nicht dabei
 
@@ -347,3 +349,22 @@ Aussehen nach den Zielbildern, nur mit den vorhandenen Farben und Klassen. Keine
 ## Neues Konzept fürs Team
 
 Eine KI-Antwort ist eine Eingabe wie jede andere: Sie kann falsch sein und wird geprüft, bevor etwas damit passiert. Das feste Format zwischen KI und CAD sorgt dafür, dass man die KI wechseln kann, ohne am CAD etwas zu ändern.
+
+## Umgesetzt
+
+Alle fünf Pakete sind gebaut. Einstiege: `cad/build_parts.py` (Format, Prüfung, Lage), `cad/read_parts.py` (Stückliste, Hinweise), `features/assistant/` (`providers.py` Aufruf, `answer.py` Prüfung, `asking.py` Korrekturschleife, `service.py` Gespräch und Bau), `features/builds.py` (Bauten lesen, gemeinsam mit dem Carport), `frontend/ki.js` und `frontend/gemeinsam.js`.
+
+### Abweichungen und Ergänzungen
+
+1. **Async-Clients mit Gesamtlimit.** Der `timeout` der Pakete gilt nur je Leseschritt. Schickt ein Anbieter beim Warten Leerzeilen, liefe er nie ab. Deshalb `AsyncAnthropic`/`AsyncOpenAI` und `asyncio.wait_for`, sonst wie im Auftrag.
+2. **Bauteilart als Eigenschaft.** FreeCAD ändert doppelte Labels (Bauteil „Sparren“ in der Gruppe „Sparren“ → „Sparren001“). Die Stückliste liest die Bauteilart deshalb aus der Eigenschaft `Bauteilart` der Gruppe, das Label ist nur Anzeige.
+3. **Zeitbudget für die Hinweise.** 200 Teile ergeben 19.900 Paare, das könnte das Zeitlimit des Baus sprengen. Nach 40 Sekunden hören die Hinweise auf und sagen das in der Meldung.
+4. **HTTP 402 zählt als `ai_limit`**, nicht als `ai_request_rejected`: So meldet DeepSeek ein leeres Guthaben.
+5. **`OPENAI_ORG_ID` und `OPENAI_PROJECT_ID`** aus der Umgebung werden nicht mitgeschickt, sie gingen sonst auch an fremde Anbieter. Die Protokolle der beiden Pakete sind auf INFO begrenzt, auf DEBUG stünde dort der Nachrichtentext.
+6. **CSV-Schutz.** Texte, die Excel als Formel ausführen würde, bekommen einen Apostroph vorangestellt. Das ist die einzige Stelle, an der die CSV vom vollen Namen abweicht.
+7. **Fertige Versionen werden nicht neu gebaut.** `POST …/build` gibt dann den vorhandenen Bau zurück.
+8. **`version_created_at` in `result.json`.** Wird die Datenbank neu angelegt, beginnen die Nummern wieder bei 1, alte Ordner bleiben aber liegen. Der Zeitstempel verhindert, dass ein fremder Bau erscheint.
+9. **Zusätzlicher Fehlercode `text_invalid`** für Texte außerhalb von 1 bis 4000 Zeichen.
+10. **Gespräch rollt in sich** (höchstens 30rem hoch), wie im Zielbild für das Handy angedeutet, und springt zur neuesten Nachricht.
+11. **`frontend/app.js` ist jetzt ein ES-Modul**, damit die gemeinsame Datei ohne Build-Schritt eingebunden werden kann.
+12. **Angepasste Tests:** `test_frontend.py` (Aufteilung der Skripte, Material-Spalte) und `test_seed.py` (zweite Migration). Alle übrigen sind unverändert.

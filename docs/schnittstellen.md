@@ -1,6 +1,6 @@
 # Schnittstellen Modul B
 
-Stand: job_version 1, template_revision `0.1.0-draft.7`. Alles hier Beschriebene ist gebaut: Fragebogen, Entwürfe und Antworten mit B01, Bau, Stückliste und Downloads mit B02, GLB mit B03.
+Stand: job_version 1, template_revision `0.1.0-draft.7`. Alles hier Beschriebene ist gebaut: Fragebogen, Entwürfe und Antworten mit B01, Bau, Stückliste und Downloads mit B02, GLB mit B03, das freie Modell mit KI (Abschnitt 7) mit [`features/ki-modell.md`](features/ki-modell.md).
 
 ```
 Frontend ──HTTP /api/cad──▶ Backend ──job.json──▶ freecadcmd (cad/) ──result.json──▶ Backend
@@ -91,7 +91,7 @@ Stücklistenzeile (`bom[]`), gleiche Bauteile (Bauteil, Querschnitt, Länge) sin
 | Feld | Typ | Beispiel |
 |---|---|---|
 | `bauteil` | str | `"Pfosten"`, `"Querträger"`, `"Kopfband"`, `"Sparren"`, `"Dachplatte"` |
-| `material` | str | `"Holz"`, `"Dachplatte (schematisch)"` |
+| `material` | str | `"Holz"`, `"Dachplatte (schematisch)"`; beim freien Modell der Text der KI |
 | `querschnitt_mm` | [int, int] | `[140, 220]` (Breite, Höhe wie im Makro ausgelesen) |
 | `laenge_mm` | int | `3480` (Rundung: offener Punkt 3) |
 | `anzahl` | int | `2` |
@@ -296,3 +296,79 @@ Nicht entschieden, wenn nicht anders vermerkt. Bis zur Entscheidung gelten die B
 7. **Wo ist „vorne“?** Im Modell liegt vorne bei y = 0 (niedrige Seite). Der Hilfetext von `roof_fall_direction` nennt vorne seit draft.7 „die niedrige Seite des Carports“. Offen bleibt: Ist vorne die Einfahrt?
 8. **Grenzen (`bounds`).** Bleiben `representation_only`, bis das CAD-Team in Woche 3 misst. Das Makro selbst verlangt bereits Breite und Tiefe > 2 × Pfosten.
 9. **Kennwerte für Grenzen – entschieden (27.12.2026).** Das Backend prüft `outer_max_width/depth/height` **nach** dem Bau gegen `dachbreite_mm`, `dachtiefe_nenn_mm` und `gesamthoehe_mm`. Überschreitungen sind ein Hinweis in `checks`, kein Abbruch (Abschnitt 2).
+
+## 7. Freies Modell mit KI
+
+```
+Frontend ──Text──▶ Backend ──Verlauf, Bauteile──▶ KI ──Bauteilliste (JSON)──▶ Backend (prüft)
+                   Backend ──job.json mit parts──▶ freecadcmd (run_parts_job.py) ──result.json──▶ Backend
+```
+
+### Bauteil
+Dasselbe Format in der Antwort der KI (`teile`) und in `job.json` (`parts`). `cad/build_parts.py`, `part_problems()`, prüft es an beiden Stellen.
+
+| Feld | Typ | Bedeutung |
+|---|---|---|
+| `name` | str | Eindeutig, 1 bis 40 Zeichen, keine Steuerzeichen |
+| `bauteil`, `material` | str | Wie `name`, aber nicht eindeutig. Danach wird die Stückliste zusammengefasst. |
+| `breite_mm`, `hoehe_mm` | int | Querschnitt, 1 bis 2000. Liegend und schräg: Breite waagerecht, Höhe hoch. Senkrecht: Breite entlang X, Höhe entlang Y. |
+| `start`, `ende` | {x, y, z} | Punkte auf der Mittelachse in mm (int), −30.000 bis 30.000, nicht gleich. X rechts, Y hinten, Z oben, Boden bei Z = 0. |
+| `drehung_grad` | int | Drehung um die Mittelachse, −180 bis 180 |
+
+Alle Felder sind Pflicht, weitere sind nicht erlaubt. Höchstens 200 Teile. Das sind technische Grenzen, keine Bauregeln.
+
+### job.json mit `parts`
+```json
+{ "job_version": 1, "design_id": 4, "parts": [ { "name": "Sparren 1", "…": "…" } ],
+  "outputs": ["fcstd", "csv", "pdf", "glb"], "out_dir": "/srv/timbertalk/backend/data/designs/ki-4/12" }
+```
+`design_id` ist hier die Nummer des freien Modells. Der Adapter startet dafür `run_parts_job.py`. Eine leere oder falsche Liste ergibt `job_invalid`.
+
+`result.json` hat dieselbe Form wie in Abschnitt 2, mit diesen Unterschieden:
+- `files`: `modell.FCStd`, `modell.glb`, `stueckliste.csv`, `stueckliste.pdf`.
+- `kennwerte`: `laenge_x_mm`, `tiefe_y_mm`, `hoehe_z_mm`, `anzahl_bauteile` (int), `volumen_gesamt_m3` (Text). Kein `volumen_holz_m3`.
+- `checks`: `bauteile_verbunden` (höchstens 1 mm Abstand) und `keine_durchdringung` (gemeinsames Volumen über 10 % des kleineren Teils). Beide sind Hinweise. Reichen 40 Sekunden nicht für alle Paare, steht das in der Meldung (`ok: false`).
+- Bei schrägen Teilen ist `laenge_mm` die Länge entlang der Achse, nicht das Zuschnittmaß.
+- CSV: Beginnt ein Text mit `=`, `+`, `-` oder `@`, steht ein Apostroph davor, damit Excel ihn nicht als Formel ausführt.
+
+Das Backend ergänzt in seiner gespeicherten `result.json` `built_at` und `version_created_at` (zu welcher Version der Bau gehört).
+
+### Endpunkte
+| Endpunkt | Antwort |
+|---|---|
+| `GET /ai/models` | `[{id, label, available}]`, `available: false` = Schlüssel fehlt |
+| `POST /ai/designs` | `201`, leeres Modell (Form wie GET) |
+| `GET /ai/designs/{id}` | Verlauf, Tokensumme, Bau der neuesten Version |
+| `POST /ai/designs/{id}/messages` | `{text, model}` → fragt die KI und speichert, Antwort wie GET. Baut nicht. Dauert bis zu 240 s. |
+| `POST /ai/designs/{id}/build` | Baut die neueste Version, Antwort wie `POST /designs/{id}/build`. Ist sie schon fertig gebaut, kommt der vorhandene Bau zurück. |
+| `GET /ai/designs/{id}/bom` | `{design_id, rows, volumen_gesamt_m3}` |
+| `GET /ai/designs/{id}/files/{art}` | `modell_<id>.FCStd`, `modell_<id>.glb`, `stueckliste_modell_<id>.csv`, `stueckliste_modell_<id>.pdf` |
+
+```json
+GET /ai/designs/4 → 200
+{ "id": 4, "title": "Terrassendach 4 × 3 m", "created_at": "…",
+  "messages": [ { "id": 11, "role": "user", "text": "Terrassendach …", "model_id": null, "model_label": null, "part_count": null },
+                { "id": 12, "role": "assistant", "text": "Terrassendach mit …", "model_id": "claude-sonnet",
+                  "model_label": "Claude Sonnet 5.6", "part_count": 16 } ],
+  "input_tokens": 5184, "output_tokens": 3907, "build": null }
+```
+`part_count` ist `null` bei Nutzernachrichten und Rückfragen, sonst ist die Nachricht eine Version des Modells. `build` hat die Form aus Abschnitt 3 und ist `null`, solange die neueste Version nicht gebaut ist.
+
+### Fehlercodes
+| Code | HTTP | Wann |
+|---|---|---|
+| `text_invalid` | 422 | Text leer, über 4000 Zeichen oder nicht speicherbar |
+| `ai_unknown_model` | 422 | KI steht nicht in `ki_modelle.yaml` |
+| `ai_key_missing` | 409 | Kein Schlüssel hinterlegt |
+| `ai_key_rejected` | 502 | Anbieter meldet 401 oder 403, oder der Schlüssel enthält unzulässige Zeichen |
+| `ai_limit` | 503 | Anbieter meldet 429 oder 402 (Guthaben leer) |
+| `ai_timeout` | 504 | Keine Antwort in der verfügbaren Zeit |
+| `ai_unavailable` | 502 | Nicht erreichbar, 5xx oder unlesbare Antwort |
+| `ai_request_rejected` | 502 | Übrige 4xx |
+| `ai_refused` | 422 | Die KI lehnt die Anfrage ab |
+| `ai_too_long` | 422 | Antwort abgeschnitten, Modell zu groß |
+| `ai_answer_invalid` | 422 | Auch nach höchstens zwei Korrekturen keine gültige Bauteilliste |
+| `conversation_changed` | 409 | Das Gespräch wurde währenddessen fortgesetzt, nichts gespeichert |
+| `no_parts` | 409 | Bau ohne Bauteile |
+
+Dazu `not_found`, `not_built`, `unknown_file_type`, `db_missing` und die Fehler des Baus wie in Abschnitt 3. Scheitert eine Anfrage, wird weder die Nachricht noch eine Antwort gespeichert.

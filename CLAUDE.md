@@ -6,7 +6,7 @@ Modul B (LLM-CAD) lässt eine KI die Fragen eines Entscheidungsbaums aus der Dat
 - Die API ruft nur den Service auf. Logik steht in `service.py` als normale Funktionen.
 - Geld und Mengen sind `Decimal`, nie `float`.
 - Kein Feature ohne Test und Steckbrief (`docs/features/`).
-- Die KI wählt, der Code baut: Die KI liefert nur Antworten auf Knoten aus der Datenbank. Geometrie und Stückliste entstehen nur im FreeCAD-Bauskript unter `cad/`. Die Stückliste wird aus den Bauteilen des gebauten Modells gelesen, nie separat berechnet.
+- Die KI liefert Daten, der Code baut: Beim Fragebogen liefert die KI nur Antworten auf Knoten aus der Datenbank, beim freien Modell nur eine Bauteilliste. Von der KI geschriebener Code wird nie ausgeführt. Geometrie und Stückliste entstehen nur in den FreeCAD-Bauskripten unter `cad/`. Die Stückliste wird aus den Bauteilen des gebauten Modells gelesen, nie separat berechnet.
 - FreeCAD wird nie in den Webserver importiert. Es läuft als eigener Prozess (`freecadcmd`) mit Zeitlimit; Austausch nur über `job.json`/`result.json` (`docs/schnittstellen.md`).
 - Die CAD-Vorlage wird nie überschrieben. Jeder Entwurf bekommt einen eigenen Ordner `data/designs/<id>/`.
 - Tests, die FreeCAD brauchen, tragen `@pytest.mark.freecad`.
@@ -23,11 +23,15 @@ backend/timbertalk_cad/
 ├── features/
 │   ├── templates/   # je models.py, service.py, api.py, test_*.py
 │   ├── designs/
-│   ├── assistant/
-│   └── bom/
+│   ├── assistant/   # freies Modell mit KI: Anbieter, Prüfung, Gespräch
+│   ├── bom/
+│   └── builds.py    # Bauten speichern und lesen, für designs/ und assistant/
 ├── cad/
 │   ├── build_carport.py  # Bauskript: Parameter → FreeCAD-Modell
 │   ├── read_bom.py       # Stückliste aus den Bauteilen des Modells
+│   ├── build_parts.py    # Bauskript freies Modell: Bauteilliste → FreeCAD-Modell
+│   ├── read_parts.py     # Stückliste und Hinweise des freien Modells
+│   ├── run_parts_job.py  # Einstieg für freecadcmd bei freien Modellen
 │   ├── run_job.py        # Einstieg für freecadcmd: job.json → result.json
 │   ├── export_bom.py     # CSV/PDF aus der ausgelesenen Stückliste
 │   ├── export_glb.py     # 3D-Modell (GLB) aus den Bauteilen des Modells
