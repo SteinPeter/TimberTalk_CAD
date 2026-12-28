@@ -4,6 +4,7 @@ import {
 } from "./gemeinsam.js";
 import { chosenModel } from "./bauteile.js";
 import { takeOver } from "./ki.js";
+import { loadUsage } from "./verbrauch.js";
 
 const DEMO_PATH = "/demo/carport_demo.glb";
 const state = {
@@ -276,7 +277,7 @@ async function changeCarport(text, teil) {
   notice("Die KI prüft Ihren Wunsch … Das kann einige Minuten dauern.");
   const data = await request(`${API}/designs/${state.designId}/changes`, {
     method: "POST", body: JSON.stringify({ text, model: chosenModel(), teil }),
-  }).catch(reloadAfter);
+  }).finally(() => { loadUsage(); }).catch(reloadAfter); // auch gescheiterte Anfragen kosten Token
   updateDisplay("carport", { changeText: "" });
   if (data.decision === "fragebogen") {
     await showChangedDesign(data.design);

@@ -4,6 +4,7 @@ import {
   $, API, createElement, loadModel, request, showArea, showNotice, showPlaceholder, updateDisplay, wantedId,
 } from "./gemeinsam.js";
 import { chooseModel, chosenModel, hasModel, setModels } from "./bauteile.js";
+import { loadUsage, showCode } from "./verbrauch.js";
 
 const EMPTY_TEXT = "Noch kein Modell. Beschreiben Sie, was gebaut werden soll.";
 const state = {
@@ -67,8 +68,8 @@ function renderConversation() {
     : "Zum Beispiel: Terrassendach, 4 m breit und 3 m tief, KVH Fichte.";
   const count = (value) => value.toLocaleString("de-DE");
   $("ki-tokens").textContent = messages.length
-    ? `Verbrauch dieses Modells: ${count(state.design.input_tokens)} Token gesendet · ${count(state.design.output_tokens)} Token erhalten`
-    : "Noch keine Token verbraucht.";
+    ? `Verbrauch dieses Modells: ${count(state.design.input_tokens)} Token gesendet · ${count(state.design.output_tokens)} Token erhalten${state.design.project_code ? ` · Projektcode ${showCode(state.design.project_code)}` : ""}`
+    : "Noch keine Antwort der KI.";
   renderControls();
 }
 
@@ -155,6 +156,8 @@ async function ask(text, teil = null) {
         ? new Error("Die Verbindung ist abgebrochen, bevor eine Antwort da war. Der Stand ist neu geladen. Bitte laden Sie die Seite nach kurzer Zeit neu oder senden Sie erneut.")
         : error;
     }
+  } finally {
+    loadUsage(); // auch gescheiterte Anfragen kosten Token
   }
 }
 
