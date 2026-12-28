@@ -9,6 +9,9 @@ from sqlmodel import Session, select
 from timbertalk_cad.cad import adapter, run_job
 from timbertalk_cad.errors import problem
 from timbertalk_cad.settings import get_settings
+from timbertalk_cad.features.builds import (
+    BUILD_OUTPUTS, build_summary, file_of_build, read_build, store_build,
+)
 from timbertalk_cad.features.designs.models import SOURCE_DEFAULT, SOURCE_USER, CadAnswer, CadDesign
 from timbertalk_cad.features.designs.rules import evaluate, show, term
 from timbertalk_cad.features.templates.models import CadTemplate
@@ -186,13 +189,7 @@ def design_response(session: Session, design: CadDesign) -> dict:
     }
 
 
-
-FILE_KINDS = ("fcstd", "csv", "pdf", "glb")
-BUILD_OUTPUTS = ("fcstd", "csv", "pdf", "glb")
-
-
-def is_file_kind(art: str) -> bool:
-    return art in FILE_KINDS
+VOLUME_KEYS = ("volumen_holz_m3", "volumen_gesamt_m3")
 
 
 def build_directory(design: CadDesign) -> Path:
@@ -203,39 +200,7 @@ def build_directory(design: CadDesign) -> Path:
 
 
 def load_build(design: CadDesign) -> dict | None:
-    try:
-        result = json.loads((build_directory(design) / "result.json").read_text(encoding="utf-8"))
-        if (
-            not isinstance(result, dict)
-            or not isinstance(result.get("built_at"), str)
-            or not all(isinstance(result.get(key), kind) for key, kind in adapter.RESULT_FIELDS.items())
-            or not all(
-                isinstance(error, dict) and isinstance(error.get("code"), str)
-                and isinstance(error.get("meldung"), str) for error in result["errors"]
-            )
-            or not all(isinstance(name, str) for name in result["files"].values())
-            or (result["ok"] and not all(
-                isinstance(result["kennwerte"].get(key), str)
-                for key in ("volumen_holz_m3", "volumen_gesamt_m3")
-            ))
-        ):
-            return None
-        return result
-    except (OSError, ValueError):
-        return None
-
-
-def build_summary(result: dict) -> dict:
-    summary = {
-        "status": "ok" if result["ok"] else "failed",
-        "built_at": result["built_at"],
-        "files": list(result["files"]) if result["ok"] else [],
-        "errors": [problem(None, error["code"], error["meldung"]) for error in result["errors"]],
-    }
-    if result["ok"]:
-        summary["kennwerte"] = result["kennwerte"]
-        summary["checks"] = result["checks"]
-    return summary
+    return read_build(build_directory(design), VOLUME_KEYS)
 
 
 # Begrenzte Außenmaße: (Antwort mit der Grenze, Kennwert des Modells, id der Prüfung, Wort in der Meldung).
@@ -285,14 +250,7 @@ def build_design(session: Session, design: CadDesign) -> tuple[int, dict]:
     result = adapter.run_job(job)
     if result["ok"]:
         result["checks"] = result["checks"] + outer_limit_checks(answers, result["kennwerte"])
-    result["built_at"] = now().isoformat()
-    directory.mkdir(parents=True, exist_ok=True)
-    run_job.write_result(directory, result)
-    if not result["ok"]:
-        errors = build_summary(result)["errors"]
-        status = 504 if any(error["code"] == "freecad_timeout" for error in errors) else 422
-        return status, {"errors": errors}
-    return 200, {"ok": True, "files": list(result["files"]), "kennwerte": result["kennwerte"], "checks": result["checks"]}
+    return store_build(directory, result)
 
 
 def bom_response(design: CadDesign) -> dict | None:
@@ -301,15 +259,9 @@ def bom_response(design: CadDesign) -> dict | None:
         return None
     return {
         "design_id": design.id, "template_revision": design.template_revision, "rows": result["bom"],
-        **{key: result["kennwerte"][key] for key in ("volumen_holz_m3", "volumen_gesamt_m3")},
+        **{key: result["kennwerte"][key] for key in VOLUME_KEYS},
     }
 
 
 def built_file(design: CadDesign, art: str) -> Path | None:
-    result = load_build(design)
-    relative = result["files"].get(art) if result and result["ok"] else None
-    if relative is None:
-        return None
-    directory = build_directory(design)
-    path = (directory / relative).resolve()
-    return path if path.is_relative_to(directory) and path.is_file() else None
+    return file_of_build(build_directory(design), load_build(design), art)

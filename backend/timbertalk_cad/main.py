@@ -12,6 +12,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from timbertalk_cad.db import check_connection
+from timbertalk_cad.features.assistant.api import router as assistant_router
 from timbertalk_cad.features.designs.api import router as designs_router
 from timbertalk_cad.features.templates.api import router as templates_router
 from timbertalk_cad.features.templates.service import load_seeds_at_startup
@@ -34,6 +35,7 @@ def health() -> dict:
 
 router.include_router(templates_router)
 router.include_router(designs_router)
+router.include_router(assistant_router)
 
 
 @asynccontextmanager

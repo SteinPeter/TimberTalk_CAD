@@ -16,6 +16,10 @@ from timbertalk_cad.features.assistant.answer import SCHEMA
 from timbertalk_cad.settings import read_key
 
 logger = logging.getLogger(__name__)
+# Auf Stufe DEBUG schrieben die Pakete den Nachrichtentext ins Protokoll (auch über ANTHROPIC_LOG
+# und OPENAI_LOG).
+for name in ("anthropic", "openai"):
+    logging.getLogger(name).setLevel(logging.INFO)
 
 MODELS_FILE = Path(__file__).resolve().parent / "ki_modelle.yaml"
 # Fest gesetzt, damit keine Umgebungsvariable die Adresse ändert. Tests ersetzen den Wert.

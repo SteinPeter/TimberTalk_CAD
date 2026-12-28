@@ -2,7 +2,7 @@
 
 import re
 
-from timbertalk_cad.features.designs.service import FILE_KINDS
+from timbertalk_cad.features.builds import FILE_KINDS
 
 
 def test_configurator_assets_are_served(client):

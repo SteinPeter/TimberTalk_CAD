@@ -9,6 +9,7 @@ from sqlmodel import Session
 
 from timbertalk_cad.db import get_session
 from timbertalk_cad.errors import database_missing, error_response, problem
+from timbertalk_cad.features.builds import FILE_KINDS, MEDIA_TYPES, is_file_kind
 from timbertalk_cad.features.designs import service
 
 router = APIRouter(tags=["Entwürfe"])
@@ -94,16 +95,14 @@ def get_file(design_id: int, art: str, session: Session | None = Depends(get_ses
     design = service.get_design(session, design_id)
     if design is None:
         return design_not_found(design_id)
-    if not service.is_file_kind(art):
-        kinds = ", ".join(service.FILE_KINDS)
+    if not is_file_kind(art):
+        kinds = ", ".join(FILE_KINDS)
         return error_response(404, problem(None, "unknown_file_type", f"Die Dateiart „{art}“ gibt es nicht. Möglich sind: {kinds}."))
     path = service.built_file(design, art)
     if path is None:
         return not_built(design_id)
-    media_type, filename = {
-        "fcstd": ("application/octet-stream", f"carport_{design_id}.FCStd"),
-        "csv": ("text/csv", f"stueckliste_{design_id}.csv"),
-        "pdf": ("application/pdf", f"stueckliste_{design_id}.pdf"),
-        "glb": ("model/gltf-binary", f"carport_{design_id}.glb"),
+    filename = {
+        "fcstd": f"carport_{design_id}.FCStd", "csv": f"stueckliste_{design_id}.csv",
+        "pdf": f"stueckliste_{design_id}.pdf", "glb": f"carport_{design_id}.glb",
     }[art]
-    return FileResponse(path, filename=filename, media_type=media_type)
+    return FileResponse(path, filename=filename, media_type=MEDIA_TYPES[art])
