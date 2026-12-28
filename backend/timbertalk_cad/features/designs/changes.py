@@ -165,7 +165,7 @@ def save_change(session: Session, design: CadDesign, updated_at: datetime, *, te
         rows = service.changed_values(tree, before, after)
     elif decision == DECISION_FREE:
         # Der Carport bleibt, wie er ist.
-        change.ai_design_pk = assistant.adopt_carport(session, design.id, parts)
+        change.ai_design_pk = assistant.adopt_carport(session, design.id, parts, design.project_code)
     session.add(change)
     session.commit()
     session.refresh(design)

@@ -12,10 +12,12 @@ from timbertalk_cad.features.designs.models import CadAnswer, CadDesign, CadDesi
 from timbertalk_cad.features.templates import service
 from timbertalk_cad.features.templates.models import CadDecision, CadOption, CadPlausibilityRule, CadTemplate
 from timbertalk_cad.features.templates.validation import TemplateError, check_template
+from timbertalk_cad.features.usage.models import CadAiUsage
 from timbertalk_cad.main import app
 from timbertalk_cad.migrations import run_migrations
 
-TABLES = [CadTemplate, CadDecision, CadOption, CadPlausibilityRule, CadDesign, CadAnswer, CadDesignChange, CadAiDesign, CadAiMessage]
+TABLES = [CadTemplate, CadDecision, CadOption, CadPlausibilityRule, CadDesign, CadAnswer, CadDesignChange, CadAiDesign, CadAiMessage,
+          CadAiUsage]
 
 
 def count(session: Session, model) -> int:
@@ -45,7 +47,7 @@ def test_second_start_creates_no_duplicates(client):
 def test_migrations_run_once_and_match_models(db_file):
     engine = get_engine()
 
-    assert run_migrations(engine) == [1, 2, 3]
+    assert run_migrations(engine) == [1, 2, 3, 4]
     assert run_migrations(engine) == []
 
     connection = sqlite3.connect(db_file)
@@ -54,7 +56,8 @@ def test_migrations_run_once_and_match_models(db_file):
         db_columns = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
         assert db_columns == set(model.__table__.columns.keys()), table
     versions = connection.execute("SELECT version, name FROM cad_schema_version").fetchall()
-    assert versions == [(1, "0001_entscheidungsbaum"), (2, "0002_ki_modell"), (3, "0003_aenderungen")]
+    assert versions == [(1, "0001_entscheidungsbaum"), (2, "0002_ki_modell"), (3, "0003_aenderungen"),
+                        (4, "0004_verbrauch")]
 
 
 def test_only_cad_tables_are_created(db_file):

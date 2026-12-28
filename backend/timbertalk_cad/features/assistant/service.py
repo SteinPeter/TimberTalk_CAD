@@ -13,6 +13,7 @@ from timbertalk_cad.features.assistant import asking, editing, providers
 from timbertalk_cad.features.assistant.answer import is_storable
 from timbertalk_cad.features.assistant.models import ROLE_ASSISTANT, ROLE_USER, CadAiDesign, CadAiMessage
 from timbertalk_cad.features.builds import BUILD_OUTPUTS, build_summary, file_of_build, read_build, store_build
+from timbertalk_cad.features.usage import recording
 from timbertalk_cad.settings import get_settings
 
 MAX_TEXT = 4000
@@ -40,14 +41,14 @@ def create_design(session: Session) -> CadAiDesign:
     return design
 
 
-def adopt_carport(session: Session, design_id: int, parts: list[dict]) -> int:
+def adopt_carport(session: Session, design_id: int, parts: list[dict], project_code: str | None) -> int:
     """Neues freies Modell mit den Bauteilen eines Carports als erster Version. Speichert noch nicht endgültig.
 
     Frage und Antwort als Paar: Ein Verlauf, der mit einer Antwort beginnt, lehnen Anbieter ab.
     """
     timestamp = now()
     name = f"Carport-Entwurf #{design_id}"
-    design = CadAiDesign(title=name, source_design_pk=design_id, created_at=timestamp)
+    design = CadAiDesign(title=name, source_design_pk=design_id, project_code=project_code, created_at=timestamp)
     session.add(design)
     session.flush()
     add_pair(session, design.id, f"{name} als freies Modell übernehmen.", f"{name} als freies Modell übernommen.",
@@ -266,7 +267,7 @@ def send_message(session: Session, design: CadAiDesign, text: str, model_id: str
         question = ai_messages(messages, text, part)
         # Lesetransaktion beenden: Die KI braucht bis zu vier Minuten.
         session.rollback()
-        answer, sent, received = asking.ask(entry, question)
+        answer, sent, received = asking.ask(entry, question, on_usage=recording.recorder(CadAiDesign, design_id))
     except providers.AiError as error:
         return error.status, {"errors": [problem(None, error.code, error.meldung)]}
 
