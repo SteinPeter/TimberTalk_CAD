@@ -194,11 +194,22 @@ def last_message_id(session: Session, design_id: int) -> int | None:
     return session.exec(select(func.max(CadAiMessage.id)).where(CadAiMessage.design_pk == design_id)).one()
 
 
+def text_problem(text: str) -> dict | None:
+    if 1 <= len(text) <= MAX_TEXT and is_storable(text):
+        return None
+    return problem(None, "text_invalid", f"Bitte geben Sie einen Text mit 1 bis {MAX_TEXT} Zeichen ein.")
+
+
+def part_unknown(name: str) -> dict:
+    return problem(None, "part_unknown", f"Das Bauteil „{name}“ gibt es im aktuellen Modell nicht.")
+
+
 def send_message(session: Session, design: CadAiDesign, text: str, model_id: str) -> tuple[int, dict]:
     """Fragt die KI und speichert Nachricht und Antwort zusammen. Baut nicht."""
     text = text.strip()
-    if not 1 <= len(text) <= MAX_TEXT or not is_storable(text):
-        return 422, {"errors": [problem(None, "text_invalid", f"Bitte geben Sie einen Text mit 1 bis {MAX_TEXT} Zeichen ein.")]}
+    invalid = text_problem(text)
+    if invalid:
+        return 422, {"errors": [invalid]}
     design_id = design.id
     try:
         entry = providers.find_model(model_id)

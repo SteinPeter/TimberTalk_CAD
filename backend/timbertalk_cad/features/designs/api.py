@@ -10,7 +10,7 @@ from sqlmodel import Session
 from timbertalk_cad.db import get_session
 from timbertalk_cad.errors import database_missing, error_response, problem
 from timbertalk_cad.features.builds import FILE_KINDS, MEDIA_TYPES, is_file_kind
-from timbertalk_cad.features.designs import changes, service
+from timbertalk_cad.features.designs import changes, deciding, service
 
 router = APIRouter(tags=["Entwürfe"])
 
@@ -24,6 +24,14 @@ class AnswersPut(BaseModel):
     answers: dict[str, Any] = {}
     # Knoten, deren mitgesendeten Wert der Nutzer ausdrücklich bestätigt (confirm_if).
     confirmations: list[str] = []
+
+
+class ChangeCreate(BaseModel):
+    text: str
+    # ID aus GET /ai/models
+    model: str
+    # Name eines Bauteils aus build.parts oder null
+    teil: str | None = None
 
 
 def design_not_found(design_id: int):
@@ -68,6 +76,17 @@ def build_design(design_id: int, session: Session | None = Depends(get_session))
     if design is None:
         return design_not_found(design_id)
     status, payload = service.build_design(session, design)
+    return payload if status == 200 else error_response(status, *payload["errors"])
+
+
+@router.post("/designs/{design_id}/changes")
+def change_design(design_id: int, body: ChangeCreate, session: Session | None = Depends(get_session)):
+    if session is None:
+        return database_missing()
+    design = service.get_design(session, design_id)
+    if design is None:
+        return design_not_found(design_id)
+    status, payload = deciding.change_design(session, design, body.text, body.model, body.teil)
     return payload if status == 200 else error_response(status, *payload["errors"])
 
 

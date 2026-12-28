@@ -66,11 +66,11 @@ def _reply(text, outcome, input_tokens, output_tokens) -> dict:
     return {"text": clean, "outcome": outcome, "input_tokens": input_tokens or 0, "output_tokens": output_tokens or 0}
 
 
-async def _call_anthropic(entry, key, system, messages, seconds) -> dict:
+async def _call_anthropic(entry, key, system, messages, seconds, schema) -> dict:
     async with anthropic.AsyncAnthropic(api_key=key, base_url=ANTHROPIC_URL, timeout=seconds, max_retries=0) as client:
         response = await client.messages.create(
             model=entry["model"], max_tokens=MAX_OUTPUT_TOKENS, system=system, messages=messages,
-            output_config={"format": {"type": "json_schema", "schema": SCHEMA}},
+            output_config={"format": {"type": "json_schema", "schema": schema}},
         )
     # Die Antwort beginnt oft mit einem thinking-Block, deshalb nicht content[0].
     text = "".join(block.text for block in response.content if block.type == "text")
@@ -78,10 +78,10 @@ async def _call_anthropic(entry, key, system, messages, seconds) -> dict:
                   response.usage.input_tokens, response.usage.output_tokens)
 
 
-async def _call_openai(entry, key, system, messages, seconds) -> dict:
+async def _call_openai(entry, key, system, messages, seconds, schema) -> dict:
     response_format = {"type": entry["json_format"]}
     if entry["json_format"] == "json_schema":
-        response_format["json_schema"] = {"name": "antwort", "strict": True, "schema": SCHEMA}
+        response_format["json_schema"] = {"name": "antwort", "strict": True, "schema": schema}
     async with openai.AsyncOpenAI(
         api_key=key or "ohne", base_url=entry["base_url"], timeout=seconds, max_retries=0
     ) as client:
@@ -114,7 +114,7 @@ def _status_error(status: int) -> AiError:
                    "Der Anbieter hat die Anfrage abgelehnt. Bitte Name und Einstellungen der KI in ki_modelle.yaml prüfen.")
 
 
-def call_model(entry: dict, system: str, messages: list[dict], seconds: float) -> dict:
+def call_model(entry: dict, system: str, messages: list[dict], seconds: float, schema: dict = SCHEMA) -> dict:
     """Fragt eine KI einmal. Ergebnis: text, outcome, input_tokens, output_tokens. Sonst AiError.
 
     `seconds` gilt für den ganzen Aufruf. Der timeout der Pakete gilt nur je Leseschritt: Schickt
@@ -126,7 +126,7 @@ def call_model(entry: dict, system: str, messages: list[dict], seconds: float) -
         logger.warning("KI %s: Der Schlüssel enthält ungültige Zeichen", entry["id"])
         raise _status_error(401)
     try:
-        return asyncio.run(asyncio.wait_for(CALLS[entry["provider"]](entry, key, system, messages, seconds), seconds))
+        return asyncio.run(asyncio.wait_for(CALLS[entry["provider"]](entry, key, system, messages, seconds, schema), seconds))
     except (TimeoutError, anthropic.APITimeoutError, openai.APITimeoutError) as exc:
         kind = type(exc).__name__
         error = AiError(504, "ai_timeout", "Die KI hat nicht rechtzeitig geantwortet. Bitte erneut versuchen oder das Modell in Teilen beschreiben.")
