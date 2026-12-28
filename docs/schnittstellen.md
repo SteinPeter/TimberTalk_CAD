@@ -1,6 +1,6 @@
 # Schnittstellen Modul B
 
-Stand: job_version 1, template_revision `0.1.0-draft.7`. Alles hier Beschriebene ist gebaut: Fragebogen, Entwürfe und Antworten mit B01, Bau, Stückliste und Downloads mit B02, GLB mit B03, das freie Modell mit KI (Abschnitt 7) mit [`features/ki-modell.md`](features/ki-modell.md).
+Stand: job_version 1, template_revision `0.1.0-draft.7`. Alles hier Beschriebene ist gebaut: Fragebogen, Entwürfe und Antworten mit B01, Bau, Stückliste und Downloads mit B02, GLB mit B03, das freie Modell mit KI (Abschnitt 7) mit [`features/ki-modell.md`](features/ki-modell.md), der Token-Verbrauch (Abschnitt 8) mit [`features/token-verbrauch.md`](features/token-verbrauch.md).
 
 ```
 Frontend ──HTTP /api/cad──▶ Backend ──job.json──▶ freecadcmd (cad/) ──result.json──▶ Backend
@@ -201,7 +201,7 @@ Wie POST, mit den gespeicherten Antworten und dem Prüfergebnis. Ungültig gespe
 ```
 `changed_fixed_values` nennt nicht gefragte Werte, die vom Standard abweichen, als fertige Texte. `last_change` ist die letzte Änderung am Fragebogen über `…/changes` oder `null` (auch nach „Rückgängig“); `can_undo` ist `false`, sobald der Entwurf danach geändert wurde.
 
-`status`: `draft` oder `confirmed` (Bestätigen kommt mit einem späteren Feature). `build` ist `null`, solange der aktuelle Antwortstand nicht gebaut ist (auch nach geänderten Antworten), sonst:
+`project_code` (fehlt oben im Beispiel): Code, unter dem der Uni-Server das Projekt sieht, `null` vor der ersten KI-Anfrage (Abschnitt 8). `status`: `draft` oder `confirmed` (Bestätigen kommt mit einem späteren Feature). `build` ist `null`, solange der aktuelle Antwortstand nicht gebaut ist (auch nach geänderten Antworten), sonst:
 ```json
 { "status": "ok", "built_at": "2026-12-27T16:00:00+00:00", "files": ["fcstd", "csv", "pdf", "glb"], "errors": [],
   "kennwerte": { "dachbreite_mm": 3980, "gesamthoehe_mm": 3428, "…": "…" },
@@ -387,7 +387,7 @@ Das Backend ergänzt in seiner gespeicherten `result.json` `built_at` und `versi
 
 ```json
 GET /ai/designs/4 → 200
-{ "id": 4, "title": "Terrassendach 4 × 3 m", "created_at": "…", "source_design_id": null,
+{ "id": 4, "title": "Terrassendach 4 × 3 m", "created_at": "…", "source_design_id": null, "project_code": "K7M2Q4XD",
   "messages": [ { "id": 11, "role": "user", "text": "Terrassendach …", "model_id": null, "model_label": null, "part_count": null, "difference": null },
                 { "id": 12, "role": "assistant", "text": "Terrassendach mit …", "model_id": "claude-sonnet",
                   "model_label": "Claude Sonnet 5.6", "part_count": 16, "difference": null } ],
@@ -395,6 +395,7 @@ GET /ai/designs/4 → 200
 ```
 `part_count` ist `null` bei Nutzernachrichten und Rückfragen, sonst ist die Nachricht eine Version des Modells. `build` hat die Form aus Abschnitt 3 und ist `null`, solange die neueste Version nicht gebaut ist.
 
+- `project_code`: wie bei `GET /designs/{id}`. Ein übernommenes Modell hat den Code seines Carports.
 - `source_design_id`: Nummer des Carport-Entwurfs, aus dem das Modell übernommen wurde, sonst `null`.
 - `difference`: was sich zur vorigen Version geändert hat, vom Code verglichen („Geändert: Sparren 3“), höchstens 10 Namen je Gruppe. `null` bei der ersten Version und ohne Bauteile.
 - `model_label` ist bei Übernahme und direkter Änderung `null`, die Oberfläche schreibt „TimberTalk“.
@@ -421,3 +422,41 @@ GET /ai/designs/4 → 200
 | `no_parts` | 409 | Bau ohne Bauteile |
 
 Dazu `not_found`, `not_built`, `unknown_file_type`, `db_missing` und die Fehler des Baus wie in Abschnitt 3. Scheitert eine Anfrage, wird weder die Nachricht noch eine Antwort gespeichert.
+
+## 8. Token-Verbrauch
+
+TimberTalk merkt sich jeden KI-Aufruf und meldet nur diese Zahlen an den Uni-Server. Was genau hinausgeht, legt der Vertrag fest: [`schnittstelle-server.md`](schnittstelle-server.md). Der Inhalt entsteht an einer einzigen Stelle, `build_report()` in `features/usage/sending.py`.
+
+### Tabelle `cad_ai_usage`
+Eine Zeile je KI-Aufruf, auch für Korrekturen und gescheiterte Anfragen. Sie ist zugleich die Warteschlange.
+
+| Spalte | Bedeutung |
+|---|---|
+| `report_id` | UUID der Meldung, ändert sich nie. Kommt eine Meldung doppelt an, zählt der Server sie nur einmal. |
+| `project_code` | 8 zufällige Zeichen je Projekt, auch in `cad_design` und `cad_ai_design`. Entsteht vor der ersten KI-Anfrage. Leer nur, wenn er sich nicht speichern ließ. |
+| `model` | Modellname beim Anbieter |
+| `input_tokens`, `output_tokens` | Token dieses Aufrufs |
+| `day` | Kalendertag am Rechner des Betriebs (`JJJJ-MM-TT`) |
+| `status` | `offen`, `gesendet` oder `abgelehnt` |
+| `reject_code`, `sent_at` | Grund der Ablehnung, Zeitpunkt der Übertragung |
+
+Nicht gespeichert werden Aufrufe ohne Token (Zeitablauf, keine Verbindung). Verbrauch von vor dieser Funktion wird nicht nachgetragen.
+
+### Endpunkte
+`GET /usage`
+```json
+200
+{ "projects": [ { "code": "W3HP6ZNA", "label": "Carport-Entwurf #4", "detail": "mit freiem Modell #9",
+                  "input_tokens": 8260, "output_tokens": 2940, "open": 2, "rejected": 0 } ],
+  "transfer": { "state": "wartet", "message": "Der Server ist gerade nicht erreichbar, es wird automatisch erneut versucht.",
+                "open": 2, "rejected": 0, "last_sent_at": "2026-12-28T16:42:00+00:00", "active": false },
+  "preview": { "version": 1, "meldungen": [ { "…": "wie im Vertrag" } ] } }
+```
+- `projects`: eine Zeile je Code, größte Summe zuerst. `label` und `detail` (Titel oder übernommene Modelle) bleiben im Betrieb.
+- `state`: `aus` (nicht oder falsch eingerichtet), `aktuell`, `wartet`, `angehalten` (bis zum Knopf oder Neustart). `active`: Es wird gerade übertragen, die Seite sieht gleich noch einmal nach.
+- `preview`: höchstens 3 offene Meldungen, sonst die zuletzt übertragene, sonst `null`. Aus derselben Funktion wie die echte Anfrage.
+
+`POST /usage/send` stößt die Übertragung an und antwortet sofort mit `202` und `transfer`. Ohne Einrichtung `409` `usage_not_configured`.
+
+### Übertragung
+Ein Hintergrund-Thread, höchstens einer zur Zeit. Auslöser sind jeder neue Verbrauch, der Start der App und der Knopf. Bei vorübergehenden Fehlern wartet er 1, 5, 15 und dann je 60 Minuten, bei 429 nach `Retry-After` (höchstens eine Stunde). Team A ruft `sending.start_at_startup()` in seinem eigenen Start auf, wenn es den Router einbindet.

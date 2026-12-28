@@ -27,7 +27,7 @@ Antworten der API und Fehlercodes: `docs/schnittstellen.md`, Abschnitt 3. `GET /
 
 Ist ein Entwurf vollständig und baubar, startet „Modell bauen“ den FreeCAD-Lauf (bis zu 120 s). Danach zeigt die Seite das echte 3D-Modell, Hinweise (z. B. überschrittene Außenmaße), die Stückliste und vier Downloads (PDF, CSV, FCStd, GLB). Die Entwurfsnummer steht als `?entwurf=<id>` in der Adresse, deshalb bleibt der Entwurf beim Neuladen erhalten.
 
-Über den Umschalter oben kommt man zum zweiten Bereich „Freies Modell mit KI“ (`?modell=<id>`). Skripte: `app.js` (Fragebogen), `ki.js` (freies Modell), `bauteile.js` (Bauteil auswählen, ausblenden, ändern), `glb.js` (Bauteile aus der GLB-Datei weglassen), `gemeinsam.js` (Anfragen, 3D-Ansicht, Stückliste, Downloads). Es sind ES-Module ohne Build-Schritt.
+Über den Umschalter oben kommt man zum zweiten Bereich „Freies Modell mit KI“ (`?modell=<id>`). Skripte: `app.js` (Fragebogen), `ki.js` (freies Modell), `bauteile.js` (Bauteil auswählen, ausblenden, ändern), `glb.js` (Bauteile aus der GLB-Datei weglassen), `verbrauch.js` (KI-Verbrauch), `gemeinsam.js` (Anfragen, 3D-Ansicht, Stückliste, Downloads). Es sind ES-Module ohne Build-Schritt.
 
 ### Bauteil anklicken und ändern
 Im gebauten Modell ein Bauteil anklicken oder in der Liste „Bauteil“ wählen. Verdeckt die Dachplatte die Sparren, erst die Dachplatte wählen und „Dachplatte ausblenden“. Darunter schreibt man, was sich ändern soll:
@@ -58,13 +58,31 @@ Schlüssel stehen nur in `backend/.env`, nie in `.env.example`, im Code oder in 
 
 **Neue KI ergänzen:** Eintrag in `backend/timbertalk_cad/features/assistant/ki_modelle.yaml`, Schlüssel in `backend/.env`. `provider: anthropic` ist für Claude, `provider: openai` für alle Anbieter mit OpenAI-kompatibler Schnittstelle, auch Ollama auf dem Uni-Rechner (Beispiel in der Datei). Was die KI gesagt bekommt, steht in `systemtext.md` (freies Modell) und `systemtext_carport.md` (Änderung am Carport) daneben und lässt sich ohne Python ändern.
 
-**Kosten:** Jede Nachricht kostet beim Anbieter Geld. Die Seite zeigt die Token je Modell, Korrekturversuche eingerechnet. Token gescheiterter Anfragen stehen nur im Protokoll des Servers. Ein Limit in Euro gibt es bei uns nicht, nur beim Anbieter.
+**Kosten:** Jede Nachricht kostet beim Anbieter Geld. Die Seite zeigt die Token je Modell, Korrekturversuche eingerechnet. Diese Zeile zählt nur beantwortete Nachrichten. Alle Aufrufe, auch gescheiterte, stehen je Projekt im Abschnitt „KI-Verbrauch“. Ein Limit in Euro gibt es bei uns nicht, nur beim Anbieter.
 
 **Datenschutz:** Text, Verlauf und Bauteilliste, bei Änderungen am Carport auch Antworten und Stückliste, gehen an den Anbieter der gewählten KI. Keine Kundendaten eingeben.
 
 **Nicht ins Netz stellen:** Den Server mit Schlüssel nicht mit `--host 0.0.0.0` starten. Es gibt keine Anmeldung, jeder im Netz könnte auf eure Kosten fragen.
 
 **Tests** erreichen nie eine echte KI: `conftest.py` leert alle Schlüssel, geprüft wird gegen einen lokalen Testserver.
+
+## Verbrauch melden
+TimberTalk zählt die Token jedes KI-Aufrufs und zeigt sie je Projekt unter „KI-Verbrauch“. Auf Wunsch meldet es die Zahlen an den Uni-Server. Ohne Einrichtung wird nichts übertragen, alles andere läuft gleich.
+
+**Einrichten:** Adresse und Zugang eures Betriebs in `backend/.env` eintragen und den Server neu starten:
+```
+TIMBERTALK_USAGE_URL=https://…
+TIMBERTALK_USAGE_TOKEN=…
+```
+Die Adresse beginnt mit `https://` und hat keinen Pfad. `http://` geht nur auf dem eigenen Rechner (`127.0.0.1`, `localhost`, `[::1]`). Der Zugang gehört wie ein KI-Schlüssel nur in `backend/.env`. Was schon gezählt ist, geht nach dem Einrichten mit hinaus.
+
+**Was übertragen wird:** je KI-Aufruf eine zufällige Nummer, der Projektcode, `cad`, der Name der KI, gesendete und erhaltene Token und der Tag. Nie Titel, Nachrichten, Maße, Entwurfsnummern oder Schlüssel. „Das wird übertragen“ auf der Seite zeigt den genauen Inhalt, der Vertrag steht in `docs/schnittstelle-server.md`.
+
+**Projektcode:** Er ist zufällig und entsteht mit der ersten KI-Anfrage. Nur im Betrieb ist sichtbar, welches Projekt dahintersteht. Ein freies Modell aus einem Carport hat denselben Code wie der Carport.
+
+**Was nicht mitgezählt wird:** Aufrufe ohne Antwort (Zeitablauf, keine Verbindung). Bei einem Zeitablauf kann der Anbieter trotzdem abrechnen, das erfahren wir nicht. Verbrauch von vor dieser Funktion fehlt ebenfalls.
+
+**Server nicht erreichbar:** Die KI antwortet weiter. Die Meldungen warten in der Datenbank und gehen später hinaus.
 
 ## FreeCAD
 FreeCAD läuft nie im Webserver, sondern als eigener Prozess `freecadcmd` (siehe `CLAUDE.md`). Das Backend sucht es so:
@@ -129,4 +147,5 @@ Die CSV-Datei verwendet Semikolon und Dezimalkomma für deutsches Excel. Die JSO
 - **Entwurf** – ein konkretes Projekt: die gegebenen Antworten und die daraus berechneten Parameter.
 - **Bauteilliste** – alle Bauteile des gebauten CAD-Modells eines Entwurfs mit Maßen in mm, gelesen aus dem FreeCAD-Modell.
 - **Freies Modell** – ein mit der KI beschriebenes Bauwerk samt Gespräch. Jede Antwort mit Bauteilen ist eine eigene Version mit eigenem Ordner `data/designs/ki-<id>/<nachricht-id>/`.
+- **Projektcode** – 8 zufällige Zeichen (angezeigt als `K7M2-Q4XD`), unter denen der Uni-Server den Verbrauch eines Projekts sieht.
 - **Stückliste** – die Bauteilliste zusammengefasst nach Bauteil, Querschnitt und Länge (Material, Menge, Volumen; später Preis). Quelle ist immer das CAD-Modell.

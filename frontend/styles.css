@@ -173,7 +173,7 @@ model-viewer { width: 100%; height: 100%; outline: none; --poster-color: transpa
 .result-panel { margin-top: 1.5rem; }
 .result-panel > h2 { margin-bottom: 1rem; }
 .result-panel > h3 { margin-top: 1.25rem; }
-.table-frame { overflow-x: auto; }
+.table-frame { padding-bottom: 1px; overflow-x: auto; } /* 1px: sonst fehlt durch Rundung manchmal die letzte Linie */
 .bom { width: 100%; font-size: 0.875rem; font-variant-numeric: tabular-nums; border-collapse: collapse; }
 .bom th, .bom td { padding: 0.4rem 0.6rem; text-align: right; border-bottom: 1px solid var(--line); }
 .bom th { font-weight: 600; vertical-align: bottom; color: var(--muted); }

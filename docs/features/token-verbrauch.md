@@ -128,12 +128,14 @@ Kein Test erreicht eine echte KI oder einen echten Server. Die vorhandene Fixtur
 
 ## Abnahme
 
-- [ ] Ohne Einrichtung läuft alles wie vorher, der Verbrauch ist sichtbar, nichts wird übertragen.
-- [ ] Mit Test-KI und Testserver: Nachricht schicken, Summe steigt, Meldung kommt an, Status „Übertragen“.
-- [ ] Testserver aus: Die KI antwortet weiter, Meldungen warten und gehen später genau einmal hinaus.
-- [ ] Die Vorschau stimmt mit dem überein, was der Testserver empfängt.
-- [ ] Hell, dunkel und 375 px breit, alles mit der Tastatur bedienbar.
-- [ ] Alle Tests grün, auch ohne FreeCAD.
+- [x] Ohne Einrichtung läuft alles wie vorher, der Verbrauch ist sichtbar, nichts wird übertragen.
+- [x] Mit Test-KI und Testserver: Nachricht schicken, Summe steigt, Meldung kommt an, Status „Übertragen“.
+- [x] Testserver aus: Die KI antwortet weiter, Meldungen warten und gehen später genau einmal hinaus.
+- [x] Die Vorschau stimmt mit dem überein, was der Testserver empfängt.
+- [x] Hell, dunkel und 375 px breit, alles mit der Tastatur bedienbar.
+- [x] Alle Tests grün, auch ohne FreeCAD.
+
+Haken gesetzt am 28.12.2026 (Linux, Firefox ohne Fenster, FreeCAD als Snap, 661 Tests, KI und Uni-Server nur als lokale Testserver). Nicht geprüft: echte KI, echter Uni-Server, Chrome, Safari, echtes Handy, Bildschirmleser.
 
 ## Nicht dabei
 
@@ -150,3 +152,20 @@ Kein Test erreicht eine echte KI oder einen echten Server. Die vorhandene Fixtur
 ## Neues Konzept fürs Team
 
 Eine Warteschlange in der Datenbank: Erst merken, dann senden. So geht nichts verloren, wenn das Netz fehlt, und niemand muss auf den Server warten.
+
+## Umgesetzt
+
+Alle fünf Pakete sind gebaut. Einstiege in `features/usage/`: `recording.py` (Aufruf merken, Projektcode), `sending.py` (Einstellungen, Inhalt der Meldung, Hintergrund-Thread), `service.py` (Übersicht), dazu `frontend/verbrauch.js`.
+
+### Abweichungen und Ergänzungen
+
+1. **Anlegen und Speichern von Entwürfen warten jetzt auf andere Schreiber** (`create_design` und `put_answers` in `designs/service.py`). Schrieb die Übertragung im selben Moment, brach SQLite sie sonst mit „database is locked“ ab (500). Der Auftrag nennt das nicht, ohne die Änderung liefe aber nicht alles wie vorher.
+2. **Text unter der Überschrift:** Das Zielbild sagt „nur die Token-Zahlen und den Code“. Übertragen werden laut Vertrag auch Name der KI und Tag, deshalb stehen sie dabei.
+3. **Nicht eingerichtet:** Die Vorschau heißt dann „Das würde übertragen“.
+4. **Auslöser ist jeder einzelne KI-Aufruf mit Token**, nicht erst das Ende der ganzen Anfrage. Korrekturen können so schon während der Anfrage hinausgehen.
+5. **Zusätzliches Feld `active`** in `transfer`: Die Seite sieht nach 1,5 Sekunden noch einmal nach, solange übertragen wird. Beim Warten auf einen nicht erreichbaren Server aktualisiert sie sich nicht von selbst.
+6. **Zeitlimit für die ganze Anfrage.** Das Limit von `httpx2` gilt nur je Leseschritt. Bei `http://` auf dem eigenen Rechner wird ein Proxy aus der Umgebung nicht benutzt, er läse den Zugang mit.
+7. **„Ohne Projekt“:** Ließ sich der Code nicht speichern, zählt der Aufruf trotzdem und wird mit `projekt: null` gemeldet.
+8. **Vor dieser Funktion übernommene Modelle** bekommen bei der nächsten KI-Anfrage den Code ihres Carports.
+9. **Die Tokenzeile im Gespräch** zählt weiter nur beantwortete Nachrichten und kann kleiner sein als die Summe unter „KI-Verbrauch“. Ohne Antwort steht dort jetzt „Noch keine Antwort der KI.“ statt „Noch keine Token verbraucht.“
+10. **Angepasste Tests:** `test_seed.py` (vierte Migration), `test_deciding.py` (Entwurf vor und nach der KI ohne Projektcode verglichen), `test_frontend.py` (neues Skript, zweite Tabelle).
