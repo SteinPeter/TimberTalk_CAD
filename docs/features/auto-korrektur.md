@@ -141,13 +141,15 @@ Ein Prototyp lief in einer Kopie des Projekts, mit Test-KI und echtem FreeCAD. A
 
 ## Abnahme
 
-- [ ] Alle Fälle der Tabelle verhalten sich wie beschrieben.
-- [ ] Die Meldung „wird korrigiert“ steht da, bevor die KI antwortet (Test-KI mit einigen Sekunden Verzögerung).
-- [ ] Währenddessen sind Stückliste und Downloads nicht sichtbar, danach gehören sie zur letzten Fassung.
-- [ ] Dasselbe unter der 3D-Ansicht (Bauteil anklicken und ändern) und beim übernommenen Carport.
-- [ ] Neuladen während und nach der Korrektur kostet keine Token.
-- [ ] Hell, dunkel und 375 px breit.
-- [ ] Alle Tests grün, mit und ohne FreeCAD.
+- [x] Alle Fälle der Tabelle verhalten sich wie beschrieben.
+- [x] Die Meldung „wird korrigiert“ steht da, bevor die KI antwortet (Test-KI mit einigen Sekunden Verzögerung).
+- [x] Währenddessen sind Stückliste und Downloads nicht sichtbar, danach gehören sie zur letzten Fassung.
+- [x] Dasselbe unter der 3D-Ansicht (Bauteil anklicken und ändern) und beim übernommenen Carport.
+- [x] Neuladen während und nach der Korrektur kostet keine Token.
+- [x] Hell, dunkel und 375 px breit.
+- [x] Alle Tests grün, mit und ohne FreeCAD.
+
+Haken gesetzt am 29.12.2026 (Linux, Firefox ohne Fenster, FreeCAD 1.1.4 als Snap, 792 Tests, KI nur als lokaler Testserver). Die Meldung stand 65 ms vor der Anfrage an die KI da. Nicht geprüft: echte KI, andere Browser, echtes Handy, Bildschirmleser.
 
 ## Nicht dabei
 
@@ -159,3 +161,22 @@ Ein Prototyp lief in einer Kopie des Projekts, mit Test-KI und echtem FreeCAD. A
 ## Was nur Menschen erledigen
 
 - Mit echter KI einige Modelle bauen: Hilft die Korrektur, und was kostet sie? Eine Runde schickt Verlauf und Modell noch einmal.
+
+## Umgesetzt
+
+Alle vier Pakete sind gebaut. Einstiege: `cad/read_parts.py` (`befunde`), `features/assistant/correcting.py` (was neu ist, ob eine Runde ansteht, Text an die KI), `service.py` (`open_points()` beim Bau, `correct_design()` für eine Runde), `frontend/ki.js` (`buildAndCorrect()`).
+
+### Abweichungen und Ergänzungen
+
+1. **Was „schlechter“ heißt, wenn der Bau scheitert.** Eine Fassung, die sich nicht bauen lässt, gilt immer als schlechter als eine gebaute. Reines Zählen hätte ein unbaubares Modell (ein Punkt) einem gebauten mit zwei Hinweisen vorgezogen.
+2. **`offen` nur für Fassungen einer KI.** Bei übernommenen, direkt geänderten und zurückgeholten Fassungen steht `null`. Korrigiert würden sie nie, der Bau der Vergleichsfassung wäre nur Wartezeit.
+3. **Vergleichsfassung nicht prüfbar:** Konnte dort eine Prüfung nicht laufen, gelten ihre Befunde nicht als neu. Sonst würden vielleicht alte Fehler korrigiert.
+4. **Gescheiterter Vergleichsbau** wird nicht gespeichert, damit ein vorhandener alter Bau erhalten bleibt.
+5. **`result_missing`** (FreeCAD abgestürzt) zählt wie `freecad_failed`: keine Korrektur.
+6. **Zurückgeholte Fassung im Gespräch:** Die Prüfnachricht heißt „Automatische Prüfung nach Korrektur 1 von 2“, die Antwort kommt von „TimberTalk“.
+7. **Bleibt das Modell am Ende unbaubar**, steht der Grund des Baufehlers in der Meldung. „Gebautes Modell“ gibt es dann nicht.
+8. **Zielbilder und Tabelle widersprechen sich an zwei Stellen**, gebaut ist die Tabelle: „Die Prüfung findet keine Fehler mehr.“ statt „Alle Prüfungen sind in Ordnung.“ und „Wird korrigiert · 13 Bauteile“ statt „Modell gebaut · 13 Bauteile“.
+
+### Bekannte Grenze
+
+Wer während einer Korrektur neu lädt, sieht den Stand von diesem Moment, mit Stückliste und Hinweisen. Dass im Backend noch eine Anfrage läuft, zeigt die Seite dann nicht. Ist sie fertig, erscheint die neue Fassung beim nächsten Laden als „Noch nicht gebaut“.

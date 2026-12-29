@@ -39,6 +39,9 @@ Modelle, die vor dieser Funktion gebaut wurden, einmal neu bauen. Das GLB ist nu
 ### Was beim freien Modell geprüft wird
 Nach jedem Bau prüft TimberTalk am fertigen Modell, ob alles verbunden ist, nichts ineinandersteckt, das Modell auf dem Boden steht und jedes Bauteil richtig aufliegt. Was auffällt, steht unter „Hinweise zum Modell“ und geht mit der nächsten Nachricht an die KI („Behebe die Hinweise“). Hinweise brechen den Bau nicht ab, manches ist gewollt, zum Beispiel ein Balken an einer Hauswand. **Das ist kein statischer Nachweis:** Querschnitte, Spannweiten und Lasten werden nicht geprüft.
 
+### Automatische Korrektur
+Findet die Prüfung nach einer Nachricht an die KI **neue** Fehler, schickt TimberTalk sie ohne Zutun an die KI zurück, höchstens zweimal. Solange steht „Das Modell wird korrigiert …“ da, Stückliste und Downloads kommen erst danach. Macht eine Korrektur es schlechter, gilt wieder die Fassung davor. Hinweise, die es schon vor dem Wunsch gab, bleiben, wie sie sind. Neuladen, direkte Änderungen ohne KI und „Modell erneut bauen“ lösen keine Korrektur aus. **Jede Runde kostet Token**, denn Verlauf und Modell gehen noch einmal an den Anbieter.
+
 ### Demo-Modell
 Solange der aktuelle Antwortstand eines Entwurfs nicht gebaut ist, zeigt das Frontend `frontend/demo/carport_demo.glb` (grober Carport „1 Stellplatz, 5°“, ohne Kopfbänder, nicht maßhaltig). Bei laufendem Server: http://127.0.0.1:8000/demo/carport_demo.glb (`model/gltf-binary`). Ansehen z. B. mit `<model-viewer>`, three.js oder https://gltf-viewer.donmccurdy.com/ (Datei hineinziehen).
 - Meter, Y nach oben, steht auf dem Boden, um den Ursprung zentriert. Vorne (niedrige Seite) zeigt nach +Z.
