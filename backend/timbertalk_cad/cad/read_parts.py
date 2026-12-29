@@ -20,6 +20,14 @@ MAX_NAMED = 10
 HINT_SECONDS = 40
 
 
+def read_box(obj, sizes):
+    """Quader für supports.py: Ecke und drei Achsen aus dem Placement, dazu die Maße."""
+    matrix = obj.Placement.toMatrix()
+    rows = [[getattr(matrix, "A{}{}".format(row, column)) for column in (1, 2, 3, 4)] for row in (1, 2, 3)]
+    *axes, corner = ([row[column] for row in rows] for column in range(4))
+    return {"corner": corner, "axes": axes, "sizes": [float(size) for size in sizes]}
+
+
 def read_parts(doc):
     """Alle Bauteile aus den Gruppen lesen. Ergebnis: (Bauteile, Probleme)."""
     parts, problems, grouped = [], [], set()
@@ -44,6 +52,7 @@ def read_parts(doc):
                 "volume_mm3": Decimal(repr(float(shape.Volume))),
                 "expected_mm3": width * height * length,
                 "shape": shape,
+                "box": read_box(obj, (length, width, height)),
             })
     for obj in doc.Objects:
         if obj.TypeId != GROUP_TYPE and obj.Name not in grouped and _shape(obj) is not None:
