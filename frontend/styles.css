@@ -99,6 +99,7 @@ footer { margin-top: 2rem; font-size: 0.875rem; text-align: center; color: var(-
 .notice, .review, .result-hints, .field-error, .field-warning, .viewer-error { padding: 0.6rem 0.9rem; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0.375rem; }
 .notice.error, .field-error, .viewer-error, .review.problem h3 { font-weight: 600; }
 .notice { margin: 1rem 0; }
+#ki-notice, #change-status { white-space: pre-line; overflow-wrap: anywhere; } /* die Korrektur nennt je Zeile einen Fehler */
 .review { margin-top: 1rem; }
 .review h3, .result-hints h3 { margin: 0 0 0.25rem; }
 .review ul, .result-hints ul { margin: 0; padding-left: 1.25rem; }
@@ -131,6 +132,7 @@ footer { margin-top: 2rem; font-size: 0.875rem; text-align: center; color: var(-
 .messages { display: grid; gap: 0.75rem; max-height: 30rem; margin: 1.25rem 0; overflow-y: auto; }
 .message { min-width: 0; padding: 0.6rem 0.9rem; border: 1px solid var(--line); border-radius: 0.375rem; }
 .message.user { background: var(--page); }
+.message.check { border-left: 4px solid var(--accent); }
 .message p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* --- 3D-Ansicht --- */

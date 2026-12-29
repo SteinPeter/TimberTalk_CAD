@@ -109,3 +109,52 @@ def test_failing_calculation_is_a_hint():
     assert [check["id"] for check in checks] == SUPPORT_CHECKS
     assert not any(check["ok"] for check in checks)
     assert all(check["meldung"].endswith("konnte nicht geprüft werden.") for check in checks)
+
+
+# --- Einzelne Befunde ---------------------------------------------------------------
+
+
+def findings_of(parts):
+    findings = []
+    read_parts.make_support_hints(model(parts), findings)
+    return findings
+
+
+def test_one_finding_per_part_and_pair():
+    findings = []
+    parts = cubes(0, 50, *range(1000, 14000, 1000))
+    checks = read_parts.make_hints(parts, findings)
+    assert checks == read_parts.make_hints(parts)  # die Meldungen bleiben, wie sie sind
+    assert findings[-1] == {"pruefung": "keine_durchdringung", "teile": ["T1", "T2"], "meldung": "T1 und T2 stecken ineinander."}
+    loose = findings[:-1]
+    assert [finding["teile"] for finding in loose] == [[f"T{n}"] for n in range(3, 16)]  # alle, nicht nur zehn
+    assert loose[0]["meldung"] == "T3 hat keine Verbindung zum übrigen Modell."
+
+
+def test_support_findings():
+    parts, _, _ = BAD["Endpfosten 50 mm zu kurz"]
+    assert findings_of(parts) == [
+        {"pruefung": "auflager", "teile": ["Pfosten 2"], "meldung": "Pfosten 2 liegt nicht richtig auf: endet 50 mm unter Pfette 1."},
+        {"pruefung": "auflager", "teile": ["Pfette 1"], "meldung": "Pfette 1 liegt nicht richtig auf: nur an einer Stelle."}]
+    parts, _, _ = BAD["Pfette nur an der Kante"]
+    assert findings_of(parts) == [
+        {"pruefung": "auflageflaeche", "teile": ["Pfette 1"], "meldung": "Pfette 1 liegt nur an der Kante auf: Pfosten 1, Pfosten 2."}]
+    assert findings_of([post(1, 60, bottom=-60), post(2, 2940), purlin()]) == [
+        {"pruefung": "auf_dem_boden", "teile": [], "meldung": "Das Modell reicht 60 mm unter den Boden."}]
+    assert findings_of(frame()) == []
+
+
+def test_findings_use_the_name_from_the_part_list():
+    parts = [{**part, "label": part["label"] + "001", "part_name": part["label"]} for part in model(BAD["Pfette 6 m auf einem Pfosten"][0])]
+    findings = []
+    read_parts.make_support_hints(parts, findings)
+    assert findings[0]["teile"] == ["Pfette 1"] and findings[0]["meldung"].startswith("Pfette 1 liegt")
+
+
+def test_what_could_not_be_checked_is_no_finding(monkeypatch):
+    findings = []
+    monkeypatch.setattr(read_parts, "compare_parts", lambda parts: (["T1"], [], False))
+    checks = read_parts.make_hints(cubes(0, 500), findings)
+    checks += read_parts.make_support_hints([{"label": "Pfette 1", "box": {}}], findings)
+    assert not any(check["ok"] for check in checks[2:]) and not checks[0]["ok"]
+    assert findings == []

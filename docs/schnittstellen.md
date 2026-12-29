@@ -1,6 +1,6 @@
 # Schnittstellen Modul B
 
-Stand: job_version 1, template_revision `0.1.0-draft.7`. Alles hier Beschriebene ist gebaut: Fragebogen, Entwürfe und Antworten mit B01, Bau, Stückliste und Downloads mit B02, GLB mit B03, das freie Modell mit KI (Abschnitt 7) mit [`features/ki-modell.md`](features/ki-modell.md), der Token-Verbrauch (Abschnitt 8) mit [`features/token-verbrauch.md`](features/token-verbrauch.md), die Prüfung der Auflager (Abschnitt 7) mit [`features/selbstchecks.md`](features/selbstchecks.md).
+Stand: job_version 1, template_revision `0.1.0-draft.7`. Alles hier Beschriebene ist gebaut: Fragebogen, Entwürfe und Antworten mit B01, Bau, Stückliste und Downloads mit B02, GLB mit B03, das freie Modell mit KI (Abschnitt 7) mit [`features/ki-modell.md`](features/ki-modell.md), der Token-Verbrauch (Abschnitt 8) mit [`features/token-verbrauch.md`](features/token-verbrauch.md), die Prüfung der Auflager (Abschnitt 7) mit [`features/selbstchecks.md`](features/selbstchecks.md), die automatische Korrektur (Abschnitt 7) mit [`features/auto-korrektur.md`](features/auto-korrektur.md).
 
 ```
 Frontend ──HTTP /api/cad──▶ Backend ──job.json──▶ freecadcmd (cad/) ──result.json──▶ Backend
@@ -373,10 +373,13 @@ Alle Felder sind Pflicht, weitere sind nicht erlaubt. Höchstens 200 Teile. Das 
   - `auflager`: Jedes Bauteil ist gehalten. Liegende und schräge Teile brauchen zwei getrennte Auflager oder eines über mindestens die halbe Länge, die Mitte liegt dazwischen. Stehende Teile (ab 60°) brauchen eines; ein Kopfband, das mit dem unteren Ende am Pfosten sitzt, zählt dafür nicht. Endet ein Pfosten bis zu 150 mm unter einem anderen Teil, wird das auch gemeldet.
   - `auflageflaeche`: Teile, die nur deshalb nicht gehalten sind, weil die Auflage kleiner als 20 mm ist (bei dünnen Teilen kleiner als die halbe dünnste Seite).
   - Die Grenzen stehen oben in `cad/supports.py`. Es sind technische Grenzen, keine Bauregeln. Geprüft wird die Lage, nicht die Tragfähigkeit. Scheitert die Rechnung, steht „konnte nicht geprüft werden“ in der Meldung (`ok: false`).
+- `befunde`: jeder Fehler aus `checks` einzeln und ohne Obergrenze, `[{pruefung, teile, meldung}]`. `teile` sind die Namen aus der Bauteilliste, bei `keine_durchdringung` zwei, bei `auf_dem_boden` keiner. „Konnte nicht geprüft werden“ ist kein Befund. Ältere Bauten haben das Feld nicht.
 - Bei schrägen Teilen ist `laenge_mm` die Länge entlang der Achse, nicht das Zuschnittmaß.
 - CSV: Beginnt ein Text mit `=`, `+`, `-` oder `@`, steht ein Apostroph davor, damit Excel ihn nicht als Formel ausführt.
 
-Das Backend ergänzt in seiner gespeicherten `result.json` `built_at` und `version_created_at` (zu welcher Version der Bau gehört).
+Das Backend ergänzt in seiner gespeicherten `result.json`:
+- `built_at` und `version_created_at` (zu welcher Version der Bau gehört).
+- `offen`: Meldungen der Fehler, die seit dem letzten Wunsch neu sind. `[]` = keine, `null` = nicht bestimmbar oder die Version stammt nicht von einer KI. Verglichen wird mit der letzten Fassung vor dem Wunsch, nach `pruefung` und `teile`. Fehlt deren Bau, holt `POST …/build` ihn nach und dauert dann bis zu doppelt so lange. Scheitert der Bau selbst, zählen nur `build_failed` und `bom_mismatch`.
 
 ### Endpunkte
 | Endpunkt | Antwort |
@@ -385,6 +388,7 @@ Das Backend ergänzt in seiner gespeicherten `result.json` `built_at` und `versi
 | `POST /ai/designs` | `201`, leeres Modell (Form wie GET) |
 | `GET /ai/designs/{id}` | Verlauf, Tokensumme, Bau der neuesten Version |
 | `POST /ai/designs/{id}/messages` | `{text, model, teil}` → fragt die KI und speichert, Antwort wie GET. Baut nicht. Dauert bis zu 240 s. |
+| `POST /ai/designs/{id}/corrections` | `{model}` → eine Runde der automatischen Korrektur, Antwort wie GET. Baut nicht. Dauert bis zu 240 s. Bei `take_back` ohne KI. |
 | `POST /ai/designs/{id}/edits` | Direkte Änderung ohne KI: `{teil, umfang, breite_mm, hoehe_mm, material, loeschen}` → neue Version mit 0 Token, Antwort wie GET. Baut nicht. |
 | `POST /ai/designs/{id}/build` | Baut die neueste Version, Antwort wie `POST /designs/{id}/build`. Ist sie schon fertig gebaut, kommt der vorhandene Bau zurück. |
 | `GET /ai/designs/{id}/bom` | `{design_id, rows, volumen_gesamt_m3}` |
@@ -393,15 +397,17 @@ Das Backend ergänzt in seiner gespeicherten `result.json` `built_at` und `versi
 ```json
 GET /ai/designs/4 → 200
 { "id": 4, "title": "Terrassendach 4 × 3 m", "created_at": "…", "source_design_id": null, "project_code": "K7M2Q4XD",
-  "messages": [ { "id": 11, "role": "user", "text": "Terrassendach …", "model_id": null, "model_label": null, "part_count": null, "difference": null },
+  "messages": [ { "id": 11, "role": "user", "text": "Terrassendach …", "model_id": null, "model_label": null, "part_count": null, "difference": null, "correction": 0 },
                 { "id": 12, "role": "assistant", "text": "Terrassendach mit …", "model_id": "claude-sonnet",
-                  "model_label": "Claude Sonnet 5.6", "part_count": 16, "difference": null } ],
-  "input_tokens": 5184, "output_tokens": 3907, "build": null }
+                  "model_label": "Claude Sonnet 5.6", "part_count": 16, "difference": null, "correction": 0 } ],
+  "input_tokens": 5184, "output_tokens": 3907, "build": null, "correction": null }
 ```
 `part_count` ist `null` bei Nutzernachrichten und Rückfragen, sonst ist die Nachricht eine Version des Modells. `build` hat die Form aus Abschnitt 3 und ist `null`, solange die neueste Version nicht gebaut ist.
 
 - `project_code`: wie bei `GET /designs/{id}`. Ein übernommenes Modell hat den Code seines Carports.
 - `source_design_id`: Nummer des Carport-Entwurfs, aus dem das Modell übernommen wurde, sonst `null`.
+- `correction` der Nachricht: Runde der automatischen Korrektur (1 oder 2), 0 = normale Nachricht. Spalte `correction` in `cad_ai_message`, Frage und Antwort einer Runde tragen dieselbe Zahl.
+- `correction` des Modells: die anstehende Korrektur, sonst `null`: `{"round": 1, "max": 2, "points": ["Pfosten 4 liegt nicht richtig auf: …"], "take_back": false}`. `take_back: true` heißt: Die letzte Korrektur war schlechter, `…/corrections` holt die Fassung davor zurück. Lesen löst nie eine Korrektur aus, das tut nur die Oberfläche nach einer Nachricht an die KI.
 - `difference`: was sich zur vorigen Version geändert hat, vom Code verglichen („Geändert: Sparren 3“), höchstens 10 Namen je Gruppe. `null` bei der ersten Version und ohne Bauteile.
 - `model_label` ist bei Übernahme und direkter Änderung `null`, die Oberfläche schreibt „TimberTalk“.
 - `teil` in `messages` ist ein Bauteilname oder `null`. Im Gespräch steht dann „Zu Sparren 3: …“.
@@ -425,6 +431,7 @@ GET /ai/designs/4 → 200
 | `edit_invalid` | 422 | Direkte Änderung ist ungültig, ändert nichts oder löscht das letzte Bauteil |
 | `conversation_changed` | 409 | Das Gespräch wurde währenddessen fortgesetzt, nichts gespeichert |
 | `no_parts` | 409 | Bau ohne Bauteile |
+| `nothing_to_correct` | 409 | Es steht keine automatische Korrektur an |
 
 Dazu `not_found`, `not_built`, `unknown_file_type`, `db_missing` und die Fehler des Baus wie in Abschnitt 3. Scheitert eine Anfrage, wird weder die Nachricht noch eine Antwort gespeichert.
 

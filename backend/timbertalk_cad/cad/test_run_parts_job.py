@@ -55,6 +55,7 @@ def test_terrace_roof(tmp_path):
     assert {check["id"]: check["ok"] for check in result["checks"]} == {
         "bauteile_verbunden": True, "keine_durchdringung": True,
         "auf_dem_boden": True, "auflager": True, "auflageflaeche": True}
+    assert result["befunde"] == []
     assert set(result["files"]) == {"fcstd", "csv", "pdf", "glb"}
     assert result["files"]["fcstd"].endswith("/modell.FCStd") and result["files"]["glb"].endswith("/modell.glb")
     assert_glb_matches_parts(read_glb(tmp_path / result["files"]["glb"]), result["parts"])
@@ -78,6 +79,8 @@ def test_hints_odd_names_and_labels(tmp_path):
     assert checks["bauteile_verbunden"] == {
         "id": "bauteile_verbunden", "ok": False, "meldung": "Ohne Verbindung zum übrigen Modell: Schwebt."}
     assert "Sparren mit Sparren 木" in checks["keine_durchdringung"]["meldung"]
+    found = [(finding["pruefung"], finding["teile"]) for finding in result["befunde"]]
+    assert ("bauteile_verbunden", ["Schwebt"]) in found and ("keine_durchdringung", ["Sparren", "Sparren 木"]) in found
     assert [(r["bauteil"], r["material"], r["anzahl"]) for r in result["bom"]] == [
         ("Sparren", "KVH Fichte", 1), ("Sparren", "Lärche 木", 1), ("Sparren", "KVH Fichte", 1), ("=1+1", "KVH Fichte", 1)]
     # Namen, Lage und Drehung kommen unverändert zurück, geordnet nach Gruppen wie im GLB.
@@ -100,6 +103,7 @@ def test_200_parts(tmp_path):
     assert result["ok"], result["errors"]
     assert result["kennwerte"]["anzahl_bauteile"] == 200
     assert result["checks"][0]["meldung"].endswith("und 174 weitere.")  # größte Gruppe: ein Dach mit 16 Teilen
+    assert sum(finding["pruefung"] == "bauteile_verbunden" for finding in result["befunde"]) == 184
     assert_glb_matches_parts(read_glb(tmp_path / result["files"]["glb"]), result["parts"])
     assert len(result["parts"]) == 200
 

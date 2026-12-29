@@ -45,7 +45,7 @@ def run(job_path, freecad_version):
             run_job.make_error("build_failed", "Das Modell ließ sich nicht bauen: {}".format(exc)),
         ])
     try:
-        parts, bom, kennwerte, checks, errors = read_parts.read_model(doc, len(job["parts"]))
+        parts, bom, kennwerte, checks, errors, findings = read_parts.read_model(doc, len(job["parts"]))
         files = run_job.write_outputs(
             doc, target_dir, job["outputs"], bom, errors,
             fcstd_name=build_parts.FCSTD_NAME, glb_name=GLB_NAME, glb_parts=parts, title=BOM_TITLE,
@@ -53,9 +53,11 @@ def run(job_path, freecad_version):
         listed = run_job.list_parts(lambda: read_parts.list_parts(doc, parts), errors)
     finally:
         build_carport.close_model(doc)
-    return target_dir, run_job.make_result(
+    result = run_job.make_result(
         job, freecad_version, files=files, bom=bom, kennwerte=kennwerte, checks=checks, errors=errors, parts=listed
     )
+    # `checks` nennt höchstens 10 Teile je Satz. Hier steht jeder Befund einzeln.
+    return target_dir, {**result, "befunde": findings}
 
 
 # freecadcmd setzt __name__ auf den Dateinamen (siehe run_job.py).
