@@ -36,6 +36,9 @@ Im gebauten Modell ein Bauteil anklicken oder in der Liste „Bauteil“ wählen
 
 Modelle, die vor dieser Funktion gebaut wurden, einmal neu bauen. Das GLB ist nur die Anzeige: Geändert werden Antworten oder Bauteilliste, danach baut FreeCAD neu.
 
+### Was beim freien Modell geprüft wird
+Nach jedem Bau prüft TimberTalk am fertigen Modell, ob alles verbunden ist, nichts ineinandersteckt, das Modell auf dem Boden steht und jedes Bauteil richtig aufliegt. Was auffällt, steht unter „Hinweise zum Modell“ und geht mit der nächsten Nachricht an die KI („Behebe die Hinweise“). Hinweise brechen den Bau nicht ab, manches ist gewollt, zum Beispiel ein Balken an einer Hauswand. **Das ist kein statischer Nachweis:** Querschnitte, Spannweiten und Lasten werden nicht geprüft.
+
 ### Demo-Modell
 Solange der aktuelle Antwortstand eines Entwurfs nicht gebaut ist, zeigt das Frontend `frontend/demo/carport_demo.glb` (grober Carport „1 Stellplatz, 5°“, ohne Kopfbänder, nicht maßhaltig). Bei laufendem Server: http://127.0.0.1:8000/demo/carport_demo.glb (`model/gltf-binary`). Ansehen z. B. mit `<model-viewer>`, three.js oder https://gltf-viewer.donmccurdy.com/ (Datei hineinziehen).
 - Meter, Y nach oben, steht auf dem Boden, um den Ursprung zentriert. Vorne (niedrige Seite) zeigt nach +Z.

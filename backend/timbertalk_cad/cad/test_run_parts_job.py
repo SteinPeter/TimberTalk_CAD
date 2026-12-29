@@ -2,12 +2,14 @@
 
 import csv
 import json
+import re
 
 import pytest
 
 from timbertalk_cad.cad import adapter, run_parts_job
-from timbertalk_cad.cad.test_run_job_freecad import assert_glb_matches_parts, read_glb
+from timbertalk_cad.cad.test_run_job_freecad import EXAMPLES, assert_glb_matches_parts, read_glb
 from timbertalk_cad.conftest import make_part, terrace_parts
+from timbertalk_cad.features.assistant import asking
 
 
 def make_job(tmp_path, parts, changes={}):
@@ -51,7 +53,8 @@ def test_terrace_roof(tmp_path):
     assert result["kennwerte"] == {"laenge_x_mm": 4000, "tiefe_y_mm": 3627, "hoehe_z_mm": 3123,
                                    "anzahl_bauteile": 16, "volumen_gesamt_m3": "0.695157"}
     assert {check["id"]: check["ok"] for check in result["checks"]} == {
-        "bauteile_verbunden": True, "keine_durchdringung": True}
+        "bauteile_verbunden": True, "keine_durchdringung": True,
+        "auf_dem_boden": True, "auflager": True, "auflageflaeche": True}
     assert set(result["files"]) == {"fcstd", "csv", "pdf", "glb"}
     assert result["files"]["fcstd"].endswith("/modell.FCStd") and result["files"]["glb"].endswith("/modell.glb")
     assert_glb_matches_parts(read_glb(tmp_path / result["files"]["glb"]), result["parts"])
@@ -99,3 +102,49 @@ def test_200_parts(tmp_path):
     assert result["checks"][0]["meldung"].endswith("und 174 weitere.")  # größte Gruppe: ein Dach mit 16 Teilen
     assert_glb_matches_parts(read_glb(tmp_path / result["files"]["glb"]), result["parts"])
     assert len(result["parts"]) == 200
+
+
+def hints(tmp_path, parts):
+    """Baut das Modell und gibt nur die Hinweise zurück: {Kennung: Meldung}."""
+    result = adapter.run_job(make_job(tmp_path, parts, {"outputs": ["glb"]}), script="run_parts_job.py")
+    assert result["ok"], result["errors"]
+    assert len(result["checks"]) == 5
+    return {check["id"]: check["meldung"] for check in result["checks"] if not check["ok"]}
+
+
+@pytest.mark.freecad
+def test_example_in_system_text_has_no_hint(tmp_path):
+    [example] = re.findall(r"```json\n(.*?)```", asking.SYSTEM_FILE.read_text(encoding="utf-8"), re.DOTALL)
+    assert hints(tmp_path, json.loads(example)["teile"]) == {}
+
+
+@pytest.mark.freecad
+def test_missing_supports_do_not_abort_the_build(tmp_path):
+    parts = [make_part("Pfosten 1", (60, 0, 500), (60, 0, 2700), (120, 120)),
+             make_part("Pfette 1", (0, 0, 2800), (6000, 0, 2800), (120, 200))]
+    assert hints(tmp_path, parts) == {
+        "auf_dem_boden": "Das Modell schwebt: Der tiefste Punkt liegt 500 mm über dem Boden.",
+        "auflager": "Ohne ausreichendes Auflager: Pfette 1 (nur an einer Stelle).",
+    }
+
+
+@pytest.mark.freecad
+def test_carport_as_free_model(tmp_path):
+    """In der Vorlage enden die Querträger an den Außenpfosten, die äußeren Sparren liegen daneben."""
+    job = json.loads((EXAMPLES / "job_1_stellplatz_5grad.json").read_text(encoding="utf-8"))
+    carport = adapter.run_job({**job, "outputs": ["glb"], "out_dir": str(tmp_path / "carport")})
+    assert carport["ok"], carport["errors"]
+    parts = [{key: part[key] for key in part if key != "laenge_mm"} for part in carport["parts"]]
+
+    found = hints(tmp_path / "frei", parts)
+    # Die Kopfbänder der Vorlage stecken in den Pfosten, das meldet schon die vorhandene Prüfung.
+    assert list(found) == ["keine_durchdringung", "auflager"]
+    assert re.findall(r"Sparren \d+", found["auflager"]) == ["Sparren 01", "Sparren 07"]
+    assert found["auflager"].count("(") == 2
+
+    overhang = job["params"]["dach_ueberstand"]
+    for part in parts:
+        if part["bauteil"] == "Querträger":
+            part["start"]["x"] -= overhang
+            part["ende"]["x"] += overhang
+    assert list(hints(tmp_path / "lang", parts)) == ["keine_durchdringung"]

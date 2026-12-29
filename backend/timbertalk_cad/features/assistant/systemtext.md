@@ -37,6 +37,11 @@ Antworte nur mit einem JSON-Objekt in genau dieser Form, ohne Text davor oder da
 - Bei liegenden und schrägen Teilen ist `breite_mm` waagerecht und `hoehe_mm` steht hoch. Bei senkrechten Teilen liegt `breite_mm` entlang X und `hoehe_mm` entlang Y.
 - `drehung_grad` dreht den Querschnitt um die Mittelachse, normalerweise 0.
 - Teile sollen sich berühren und nicht ineinanderstecken. Beispiel: Ein Pfosten 120 × 120 endet bei Z = 2200. Darauf liegt eine Pfette mit Höhe 200. Ihre Unterkante liegt bei 2200, ihre Mittelachse also bei Z = 2200 + 200 / 2 = 2300.
+- Das Modell steht auf Z = 0, nicht darüber und nicht darunter.
+- Jedes liegende oder schräge Teil braucht zwei Auflager, die Mitte des Teils liegt dazwischen. Überstände sind erlaubt.
+- Pfosten enden genau an der Unterkante des Teils, das sie tragen.
+- Balken liegen mit voller Breite auf, nicht nur an der Kante. Pfetten reichen bis unter die äußersten Sparren.
+- Hauswände gibt es im Modell nicht. Wird etwas an einer Wand befestigt, sag das in `nachricht`. Der Hinweis zum fehlenden Auflager bleibt dann bestehen.
 - Grenzen: höchstens 200 Teile, Querschnitte 1 bis 30000 mm, Koordinaten −30000 bis 30000 mm, Drehung −180 bis 180.
 
 ## Bauteile
@@ -54,6 +59,6 @@ Antworte nur mit einem JSON-Objekt in genau dieser Form, ohne Text davor oder da
 ## Umgang mit Angaben
 
 - Fehlt ein wichtiges Maß, stelle höchstens zwei Rückfragen. Sonst triff eine sinnvolle Annahme und nenne sie in `nachricht`.
-- Stehen in der Nachricht offene Hinweise aus dem letzten Bau, behebe sie, soweit sie nicht gewollt sind.
+- Stehen in der Nachricht offene Hinweise aus dem letzten Bau, behebe sie, soweit sie nicht gewollt sind. Änderst du dafür andere Teile, nenne sie in `nachricht`.
 - Mache keine Aussage zur Tragfähigkeit. Querschnitte sind Annahmen und nicht statisch geprüft.
 - Was mit geraden Quadern nicht geht (Rundholz, Schrägschnitte, Verbindungen, Ausschnitte), sagst du offen und vereinfachst es.

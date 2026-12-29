@@ -271,3 +271,18 @@ def test_terrace_roof_from_message_to_files(client, ai):
     send(client, url, "Eine Lampe dazu")
     checks = client.post(f"{url}/build").json()["checks"]
     assert "Lampe" in checks[0]["meldung"]
+
+
+@pytest.mark.freecad
+def test_support_hints_are_sent_with_the_next_message(client, ai):
+    url = new_design(client)
+    parts = [make_part("Pfosten 1", (60, 0, 0), (60, 0, 2200), (120, 120)),
+             make_part("Pfette 1", (0, 0, 2300), (6000, 0, 2300), (120, 200))]
+    ai.replies = [answer_text(parts, "Fertig."), answer_text(nachricht="Welche Höhe?")]
+    send(client, url)
+    built = client.post(f"{url}/build")
+    assert built.status_code == 200, built.text
+    hint = "Ohne ausreichendes Auflager: Pfette 1 (nur an einer Stelle)."
+    assert [check["meldung"] for check in built.json()["checks"] if not check["ok"]] == [hint]
+    send(client, url, "Behebe die Hinweise")
+    assert hint in json.dumps(ai.requests[1]["body"]["messages"][-1], ensure_ascii=False)

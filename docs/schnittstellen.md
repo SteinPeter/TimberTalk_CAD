@@ -1,6 +1,6 @@
 # Schnittstellen Modul B
 
-Stand: job_version 1, template_revision `0.1.0-draft.7`. Alles hier Beschriebene ist gebaut: Fragebogen, Entwürfe und Antworten mit B01, Bau, Stückliste und Downloads mit B02, GLB mit B03, das freie Modell mit KI (Abschnitt 7) mit [`features/ki-modell.md`](features/ki-modell.md), der Token-Verbrauch (Abschnitt 8) mit [`features/token-verbrauch.md`](features/token-verbrauch.md).
+Stand: job_version 1, template_revision `0.1.0-draft.7`. Alles hier Beschriebene ist gebaut: Fragebogen, Entwürfe und Antworten mit B01, Bau, Stückliste und Downloads mit B02, GLB mit B03, das freie Modell mit KI (Abschnitt 7) mit [`features/ki-modell.md`](features/ki-modell.md), der Token-Verbrauch (Abschnitt 8) mit [`features/token-verbrauch.md`](features/token-verbrauch.md), die Prüfung der Auflager (Abschnitt 7) mit [`features/selbstchecks.md`](features/selbstchecks.md).
 
 ```
 Frontend ──HTTP /api/cad──▶ Backend ──job.json──▶ freecadcmd (cad/) ──result.json──▶ Backend
@@ -367,7 +367,12 @@ Alle Felder sind Pflicht, weitere sind nicht erlaubt. Höchstens 200 Teile. Das 
 `result.json` hat dieselbe Form wie in Abschnitt 2, mit diesen Unterschieden:
 - `files`: `modell.FCStd`, `modell.glb`, `stueckliste.csv`, `stueckliste.pdf`.
 - `kennwerte`: `laenge_x_mm`, `tiefe_y_mm`, `hoehe_z_mm`, `anzahl_bauteile` (int), `volumen_gesamt_m3` (Text). Kein `volumen_holz_m3`.
-- `checks`: `bauteile_verbunden` (höchstens 1 mm Abstand) und `keine_durchdringung` (gemeinsames Volumen über 10 % des kleineren Teils). Beide sind Hinweise. Reichen 40 Sekunden nicht für alle Paare, steht das in der Meldung (`ok: false`).
+- `checks`: immer fünf Einträge in dieser Reihenfolge. Alle sind Hinweise, keiner bricht den Bau ab.
+  - `bauteile_verbunden` (höchstens 1 mm Abstand) und `keine_durchdringung` (gemeinsames Volumen über 10 % des kleineren Teils). Reichen 40 Sekunden nicht für alle Paare, steht das in der Meldung (`ok: false`).
+  - `auf_dem_boden`: Der tiefste Punkt liegt bei Z = 0 (± 2 mm).
+  - `auflager`: Jedes Bauteil ist gehalten. Liegende und schräge Teile brauchen zwei getrennte Auflager oder eines über mindestens die halbe Länge, die Mitte liegt dazwischen. Stehende Teile (ab 60°) brauchen eines; ein Kopfband, das mit dem unteren Ende am Pfosten sitzt, zählt dafür nicht. Endet ein Pfosten bis zu 150 mm unter einem anderen Teil, wird das auch gemeldet.
+  - `auflageflaeche`: Teile, die nur deshalb nicht gehalten sind, weil die Auflage kleiner als 20 mm ist (bei dünnen Teilen kleiner als die halbe dünnste Seite).
+  - Die Grenzen stehen oben in `cad/supports.py`. Es sind technische Grenzen, keine Bauregeln. Geprüft wird die Lage, nicht die Tragfähigkeit. Scheitert die Rechnung, steht „konnte nicht geprüft werden“ in der Meldung (`ok: false`).
 - Bei schrägen Teilen ist `laenge_mm` die Länge entlang der Achse, nicht das Zuschnittmaß.
 - CSV: Beginnt ein Text mit `=`, `+`, `-` oder `@`, steht ein Apostroph davor, damit Excel ihn nicht als Formel ausführt.
 

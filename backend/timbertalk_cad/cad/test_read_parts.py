@@ -4,6 +4,10 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from timbertalk_cad.cad import read_parts
+from timbertalk_cad.cad.test_supports import BAD, box_of, frame, model, post, purlin
+
+
+SUPPORT_CHECKS = ["auf_dem_boden", "auflager", "auflageflaeche"]
 
 
 class Shape:
@@ -60,3 +64,48 @@ def test_failing_geometry_does_not_abort(monkeypatch):
 
     monkeypatch.setattr(Shape, "distToShape", broken)
     assert [check["ok"] for check in read_parts.make_hints(cubes(0, 100))] == [False, False]
+
+
+# --- Auflager ---------------------------------------------------------------------
+
+
+def messages(parts):
+    """Meldungen der drei Lageprüfungen; None = in Ordnung."""
+    checks = read_parts.make_support_hints(model(parts))
+    assert [check["id"] for check in checks] == SUPPORT_CHECKS
+    return [None if check["ok"] else check["meldung"] for check in checks]
+
+
+def test_good_frame_has_no_support_hint():
+    assert messages(frame()) == [None, None, None]
+
+
+def test_model_above_and_below_ground():
+    floating = [post(1, 60, top=2700, bottom=500), post(2, 2940, top=2700, bottom=500), purlin(bottom=2700)]
+    assert messages(floating) == ["Das Modell schwebt: Der tiefste Punkt liegt 500 mm über dem Boden.", None, None]
+    sunk = [post(1, 60, bottom=-60), post(2, 2940), purlin()]
+    assert messages(sunk) == ["Das Modell reicht 60 mm unter den Boden.", None, None]
+
+
+def test_missing_support_names_part_and_reason():
+    parts, _, _ = BAD["Endpfosten 50 mm zu kurz"]
+    assert messages(parts) == [
+        None, "Ohne ausreichendes Auflager: Pfosten 2 (endet 50 mm unter Pfette 1), Pfette 1 (nur an einer Stelle).", None]
+
+
+def test_edge_support_names_both_parts():
+    parts, _, _ = BAD["Pfette nur an der Kante"]
+    assert messages(parts) == [None, None, "Nur an der Kante aufgelegt: Pfette 1 auf Pfosten 1, Pfosten 2."]
+
+
+def test_support_hints_name_at_most_ten():
+    parts = [post(n, 1000 * n, bottom=0 if n == 0 else 500) for n in range(13)]
+    assert messages(parts)[1].endswith("Pfosten 10 (steht auf nichts) und 2 weitere.")
+
+
+def test_failing_calculation_is_a_hint():
+    box = {**box_of(purlin()), "axes": None}
+    checks = read_parts.make_support_hints([{"label": "Pfette 1", "box": box}])
+    assert [check["id"] for check in checks] == SUPPORT_CHECKS
+    assert not any(check["ok"] for check in checks)
+    assert all(check["meldung"].endswith("konnte nicht geprüft werden.") for check in checks)
