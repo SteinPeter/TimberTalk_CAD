@@ -44,6 +44,7 @@ def read_parts(doc):
             parts.append({
                 "name": obj.Name,
                 "label": obj.Label,
+                "part_name": obj.Bauteilname,
                 "bauteil": group.Bauteilart,
                 "material": obj.Material,
                 "q1": width,
@@ -167,12 +168,33 @@ def listing(items):
     return "{} und {} weitere".format(text, rest) if rest > 0 else text
 
 
-def make_hints(parts):
-    """Hinweise in `checks`. Sie brechen den Bau nie ab, auch nicht, wenn FreeCAD dabei scheitert."""
+def _names(parts):
+    """Label im Modell → Name in der Bauteilliste. FreeCAD ändert doppelte Labels."""
+    return {part["label"]: part.get("part_name", part["label"]) for part in parts}
+
+
+def _add_finding(findings, check_id, names, text):
+    """Ein einzelner Befund für `befunde`. Der Text beginnt mit den Namen der Teile."""
+    if findings is not None:
+        findings.append({"pruefung": check_id, "teile": names, "meldung": text})
+
+
+def make_hints(parts, findings=None):
+    """Hinweise in `checks`. Sie brechen den Bau nie ab, auch nicht, wenn FreeCAD dabei scheitert.
+
+    An die Liste `findings` kommt jeder Befund einzeln. „Konnte nicht geprüft werden“ ist keiner.
+    """
+    names = _names(parts)
     try:
         loose, overlapping, complete = compare_parts(parts)
     except Exception:  # noqa: BLE001 – FreeCAD wirft verschiedene Fehlerarten
         loose, overlapping, complete = [], [], False
+    if complete:
+        for label in loose:
+            _add_finding(findings, "bauteile_verbunden", [names[label]],
+                         "{} hat keine Verbindung zum übrigen Modell.".format(names[label]))
+    for a, b in overlapping:
+        _add_finding(findings, "keine_durchdringung", [names[a], names[b]], "{} und {} stecken ineinander.".format(names[a], names[b]))
     unknown = "{} nicht für alle Bauteile geprüft werden."
     if loose and complete:
         connected = _check("bauteile_verbunden", False, "Ohne Verbindung zum übrigen Modell: {}.".format(listing(loose)))
@@ -201,8 +223,12 @@ def _ground_check(lowest):
     return _check("auf_dem_boden", False, text)
 
 
-def make_support_hints(parts):
-    """Hinweise zur Lage: Boden, Auflager und Auflagefläche. Keine Aussage zur Tragfähigkeit."""
+def make_support_hints(parts, findings=None):
+    """Hinweise zur Lage: Boden, Auflager und Auflagefläche. Keine Aussage zur Tragfähigkeit.
+
+    `findings` wie bei make_hints().
+    """
+    names = _names(parts)
     try:
         found = supports.check_model(parts)
     except Exception:  # noqa: BLE001 – ein Rechenfehler darf den Bau nicht abbrechen
@@ -210,6 +236,14 @@ def make_support_hints(parts):
             ("auf_dem_boden", "Ob das Modell auf dem Boden steht,"),
             ("auflager", "Ob alle Bauteile aufliegen,"),
             ("auflageflaeche", "Ob die Auflageflächen groß genug sind,"))]
+    ground = _ground_check(found["lowest"])
+    if not ground["ok"]:
+        _add_finding(findings, "auf_dem_boden", [], ground["meldung"])
+    for label, reason in found["unheld"].items():
+        _add_finding(findings, "auflager", [names[label]], "{} liegt nicht richtig auf: {}.".format(names[label], reason))
+    for label, others in found["edge_only"].items():
+        _add_finding(findings, "auflageflaeche", [names[label]], "{} liegt nur an der Kante auf: {}.".format(
+            names[label], listing([names[other] for other in others])))
     unheld = ["{} ({})".format(*item) for item in found["unheld"].items()]
     edge_only = ["{} auf {}".format(label, listing(others)) for label, others in found["edge_only"].items()]
     if unheld:
@@ -220,11 +254,11 @@ def make_support_hints(parts):
         area = _check("auflageflaeche", False, "Nur an der Kante aufgelegt: {}.".format(listing(edge_only)))
     else:
         area = _check("auflageflaeche", True, "Kein Bauteil liegt nur an der Kante auf.")
-    return [_ground_check(found["lowest"]), held, area]
+    return [ground, held, area]
 
 
 def read_model(doc, expected_count):
-    """Ergebnis wie read_bom.read_bom, dazu die Bauteile für den GLB-Export."""
+    """Ergebnis wie read_bom.read_bom, dazu die Bauteile für den GLB-Export und zuletzt die Befunde."""
     parts, problems = read_parts(doc)
     if len(parts) != expected_count:
         problems.append("Im Modell stehen {} Bauteile, erwartet sind {}.".format(len(parts), expected_count))
@@ -233,5 +267,7 @@ def read_model(doc, expected_count):
         problems.append("CAD-Volumen passt nicht zu den Bauteilmaßen bei: {}.".format(listing(wrong)))
     errors = [{"code": "bom_mismatch", "meldung": problem} for problem in problems]
     if errors:
-        return parts, group_rows(parts), {}, [], errors
-    return parts, group_rows(parts), read_kennwerte(parts), make_hints(parts) + make_support_hints(parts), errors
+        return parts, group_rows(parts), {}, [], errors, []
+    findings = []
+    checks = make_hints(parts, findings) + make_support_hints(parts, findings)
+    return parts, group_rows(parts), read_kennwerte(parts), checks, errors, findings
