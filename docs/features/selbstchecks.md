@@ -58,7 +58,7 @@ Konstanten: Berührung `2` mm, kleinste Auflage `20` mm (höchstens die halbe d�
 
 ### Wann ein Bauteil gehalten ist
 
-- **Stehend** (Längsachse ab 60° steil): mindestens ein Auflager. Nur von oben berührt reicht nicht.
+- **Stehend** (Längsachse ab 60° steil): mindestens ein Auflager. Nur von oben berührt reicht nicht, ein Kopfband auch nicht (siehe Abweichung 4).
 - **Liegend oder schräg:** Entlang der längsten Seite liegt die Mitte zwischen den Auflagern. Außerdem gibt es zwei getrennte Auflager oder eines, das mindestens die halbe Länge stützt. Überstände sind damit erlaubt.
 - **Liegende Platten** (mittlere Seite ab 300 mm und mindestens fünfmal so groß wie die dünnste): dieselbe Regel auch in der zweiten Richtung.
 - „Längste Seite“ nach dem Maß, nicht nach `laenge_mm`. Bei einer Dachplatte kann die Breite größer sein.
@@ -130,7 +130,7 @@ Ein Prototyp dieser Regeln lief in einer Kopie des Projekts:
 - [x] Der Carport aus dem Fragebogen baut und prüft wie vorher.
 - [x] Alle Tests grün, mit und ohne FreeCAD.
 
-Haken gesetzt am 29.12.2026 (Linux, Firefox ohne Fenster, FreeCAD 1.1.4 als Snap, 743 Tests, KI nur als lokaler Testserver). Nicht geprüft: echte KI, andere Browser, echtes Handy.
+Haken gesetzt am 29.12.2026 (Linux, Firefox ohne Fenster, FreeCAD 1.1.4 als Snap, 751 Tests, KI nur als lokaler Testserver). Nicht geprüft: echte KI, andere Browser, echtes Handy.
 
 ## Nicht dabei
 
@@ -153,11 +153,11 @@ Probe mit dem fertigen Code: 24 echte Carports aus FreeCAD mit zufälligen Maße
 
 ### Bekannte Lücken
 
-1. **Schwebender Pfosten mit Kopfband wird nicht gemeldet.** Teile „daneben“ zählen als Auflager, also auch das Kopfband, das selbst am Pfosten hängt. Ohne Kopfband wird derselbe Fehler gemeldet. In der Probe blieben so alle 23 schwebenden Carport-Pfosten ohne Hinweis. Die Regel steht so im Auftrag und ist nicht geändert.
-2. **Angehobener Sparren in der Dachplatte.** Steckt er weit genug in der Platte (im Beispiel-Carport ab etwa 80 mm), gilt sie als Auflager. Das war schon in der ersten Probe so.
+1. **Angehobener Sparren in der Dachplatte.** Steckt er weit genug in der Platte (im Beispiel-Carport ab etwa 80 mm), gilt sie als Auflager. Das war schon in der ersten Probe so.
 
 ### Abweichungen und Ergänzungen
 
 1. **Carport als freies Modell:** Er meldet auch mit verlängerten Querträgern noch `keine_durchdringung`, weil die Kopfbänder der Vorlage in den Pfosten stecken. Das ist die vorhandene, unveränderte Prüfung. Von den drei neuen kommt kein Hinweis.
 2. **Ein Teil steht nur in einer Meldung:** in `auflageflaeche`, wenn es nur an der zu kleinen Auflage liegt, sonst in `auflager`.
 3. **Festgelegt, weil der Auftrag es offen lässt:** „Oben“ ist ein Teil ab 10° Neigung der Berührrichtung nach oben. „Getrennt“ sind Auflager mit mehr als 2 mm Abstand entlang des Bauteils. Beim zu kurzen Pfosten heißt „am oberen Ende“ die obersten 150 mm.
+4. **Kopfband hält keinen Pfosten** (nachträglich so entschieden). Nach dem Auftrag zählt jedes Teil „daneben“ als Auflager, deshalb fiel ein schwebender Pfosten mit Kopfband nicht auf. Jetzt zählt ein schräges Teil nicht, wenn es den Pfosten mit seinem unteren Ende berührt. Stützt es ihn mit dem oberen Ende, zum Beispiel als Fußstrebe, zählt es weiter.

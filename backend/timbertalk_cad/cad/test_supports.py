@@ -79,6 +79,10 @@ GOOD = {
     "Rahmen": frame(),
     "Terrassendach": terrace_parts(),
     "ein Pfosten mit zwei Kopfbändern": [post(1, 1500), purlin(), *braces(1500)],
+    "Pfosten von zwei Fußstreben gehalten": [
+        *frame(), post(3, 1500, bottom=300),
+        *(make_part(f"Strebe {n}", (1500 + sign * 860, 0, 36), (1500 + sign * 60, 0, 836), (80, 100))
+          for n, sign in enumerate((-1, 1)))],
     "1 m Überstand auf beiden Seiten": [post(1, 1060), post(2, 3940), purlin(x1=5000)],
     "Riegel zwischen zwei Pfosten": [*frame(), make_part("Riegel", (120, 0, 1000), (2880, 0, 1000), (80, 120))],
     "Zange seitlich angesetzt": [*frame(), make_part("Zange", (0, 90, 1500), (3000, 90, 1500), (60, 160))],
@@ -111,6 +115,17 @@ BAD = {  # Name: (Bauteile, unheld, edge_only)
         [post(1, 60), post(2, 2940), purlin(y=110)], {}, {"Pfette 1": ["Pfosten 1", "Pfosten 2"]}),
     "mittlerer Pfosten 50 mm über dem Boden": (
         [post(1, 60), post(2, 2940), post(3, 1500, bottom=50), purlin()], {"Pfosten 3": "steht auf nichts"}, {}),
+    "schwebender Pfosten mit zwei Kopfbändern": (
+        [post(1, 60), post(2, 2940), post(3, 1500, bottom=50), purlin(), *braces(1500)],
+        {"Pfosten 3": "steht auf nichts"}, {}),
+    "schwebender Pfosten mit steilen Kopfbändern": (
+        [post(1, 60), post(2, 2940), post(3, 1500, bottom=50), purlin(),
+         *(make_part(f"Kopfband {n}", (1500 + sign * 60, 0, 1300), (1500 + sign * 400, 0, 2200), (80, 100))
+           for n, sign in enumerate((-1, 1)))],
+        {"Pfosten 3": "steht auf nichts"}, {}),
+    "schwebender Eckpfosten im Terrassendach": (
+        [{**part, "start": {**part["start"], "z": 50}} if part["name"] == "Pfosten vorne 1" else part for part in terrace_parts()],
+        {"Pfosten vorne 1": "steht auf nichts"}, {}),
     "Pfosten 30 mm zu kurz": (SHORT_FRAME, {"Pfosten 3": "endet 30 mm unter Pfette 1"}, {}),
     "Endpfosten 50 mm zu kurz": (
         [post(1, 60), post(2, 2940, top=2150), purlin()],

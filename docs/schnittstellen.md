@@ -370,7 +370,7 @@ Alle Felder sind Pflicht, weitere sind nicht erlaubt. Höchstens 200 Teile. Das 
 - `checks`: immer fünf Einträge in dieser Reihenfolge. Alle sind Hinweise, keiner bricht den Bau ab.
   - `bauteile_verbunden` (höchstens 1 mm Abstand) und `keine_durchdringung` (gemeinsames Volumen über 10 % des kleineren Teils). Reichen 40 Sekunden nicht für alle Paare, steht das in der Meldung (`ok: false`).
   - `auf_dem_boden`: Der tiefste Punkt liegt bei Z = 0 (± 2 mm).
-  - `auflager`: Jedes Bauteil ist gehalten. Liegende und schräge Teile brauchen zwei getrennte Auflager oder eines über mindestens die halbe Länge, die Mitte liegt dazwischen. Stehende Teile (ab 60°) brauchen eines. Endet ein Pfosten bis zu 150 mm unter einem anderen Teil, wird das auch gemeldet.
+  - `auflager`: Jedes Bauteil ist gehalten. Liegende und schräge Teile brauchen zwei getrennte Auflager oder eines über mindestens die halbe Länge, die Mitte liegt dazwischen. Stehende Teile (ab 60°) brauchen eines; ein Kopfband, das mit dem unteren Ende am Pfosten sitzt, zählt dafür nicht. Endet ein Pfosten bis zu 150 mm unter einem anderen Teil, wird das auch gemeldet.
   - `auflageflaeche`: Teile, die nur deshalb nicht gehalten sind, weil die Auflage kleiner als 20 mm ist (bei dünnen Teilen kleiner als die halbe dünnste Seite).
   - Die Grenzen stehen oben in `cad/supports.py`. Es sind technische Grenzen, keine Bauregeln. Geprüft wird die Lage, nicht die Tragfähigkeit. Scheitert die Rechnung, steht „konnte nicht geprüft werden“ in der Meldung (`ok: false`).
 - Bei schrägen Teilen ist `laenge_mm` die Länge entlang der Achse, nicht das Zuschnittmaß.

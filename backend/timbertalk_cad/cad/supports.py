@@ -17,6 +17,7 @@ ROUNDING_MM = 0.01  # Rechenreste beim Vergleich der Auflage
 TIE_MM = 0.5  # so nah beieinander gelten zwei Trennachsen als gleich gut
 STANDING = math.sin(math.radians(60))  # Längsachse ab 60° steil: das Teil steht
 SLOPED = math.sin(math.radians(10))  # ab hier zeigt eine Richtung deutlich nach oben
+UPRIGHT = math.cos(math.radians(10))  # ab hier gilt ein Teil als senkrecht, nicht als schräg
 PLATE_MIN_MM = 300
 PLATE_RATIO = 5
 POST_RATIO = 3
@@ -218,8 +219,23 @@ def _min_width(a, b):
     return min(MIN_SUPPORT_MM, min(a["sizes"]) / 2, min(b["sizes"]) / 2)
 
 
-def _carries(box, contact, normal):
+def _hangs_on_post(box, other, contact):
+    """Berührt das schräge Teil `other` den Pfosten `box` mit seinem unteren Ende, wie ein Kopfband?
+
+    Dann hängt es am Pfosten und hält ihn nicht. Eine Strebe, die mit dem oberen Ende stützt, zählt.
+    """
+    length, axis = _by_size(other)[0]
+    if not _is_standing(_by_size(box)[0][1]) or not SLOPED < abs(axis[2]) < UPRIGHT:
+        return False
+    low, high = _span(contact["points"], axis, other["corner"])
+    in_first_half = (low + high) / 2 < length / 2
+    return in_first_half == (axis[2] > 0)
+
+
+def _carries(box, other, contact, normal):
     """Zählt das andere Teil als Auflager? `normal` zeigt vom Bauteil zum anderen Teil."""
+    if _hangs_on_post(box, other, contact):
+        return False
     if normal[2] <= SLOPED or contact["crossing"]:
         return True
     # Das andere Teil liegt oben. Es hält nur, wenn ein schräges Teil mit dem Ende daran stößt
@@ -317,7 +333,7 @@ def check_model(parts):
         on_ground = _ground_place(box, ground)
         places, small = [on_ground] if on_ground else [], []
         for other, contact, normal in touching[index]:
-            if _carries(box, contact, normal):
+            if _carries(box, boxes[other], contact, normal):
                 if contact["width"] >= _min_width(box, boxes[other]) - ROUNDING_MM:
                     places.append(contact["points"])
                 else:
