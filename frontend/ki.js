@@ -6,6 +6,7 @@ import {
 import { chooseModel, chosenModel, hasModel, setModels } from "./bauteile.js";
 import { loadUsage, showCode } from "./verbrauch.js";
 
+const MAX_POINTS = 3; // so viele Fehler nennt die Meldung während der Korrektur
 const EMPTY_TEXT = "Noch kein Modell. Beschreiben Sie, was gebaut werden soll.";
 const state = {
   design: null, // Antwort von GET /ai/designs/{id}; null = noch nicht angelegt
@@ -13,6 +14,7 @@ const state = {
   current: null, // laufende Aktion als Promise
   report: null, // wohin Meldungen gehen: ans Gespräch oder unter die 3D-Ansicht
   building: false,
+  correcting: false, // die Prüfung hat neue Fehler gefunden, eine Korrektur läuft
 };
 
 const designPath = () => `${API}/ai/designs/${state.design.id}`;
@@ -43,6 +45,7 @@ function versionText(message) {
   const parts = `${message.part_count} ${message.part_count === 1 ? "Bauteil" : "Bauteile"}`;
   if (message !== latestVersion()) return `Frühere Fassung · ${parts}`;
   if (state.building) return `Modell wird gebaut · ${parts}`;
+  if (state.correcting) return `Wird korrigiert · ${parts}`;
   const status = state.design.build?.status;
   return `${status === "ok" ? "Modell gebaut" : status === "failed" ? "Bau gescheitert" : "Noch nicht gebaut"} · ${parts}`;
 }
@@ -56,8 +59,9 @@ function renderConversation() {
   $("ki-messages").hidden = !messages.length;
   $("ki-messages").replaceChildren(...messages.map((message) => {
     const own = message.role === "user";
-    const box = createElement("div", `message ${message.role}`);
-    box.append(createElement("strong", "", own ? "Sie" : message.model_label ?? "TimberTalk"), createElement("p", "", message.text));
+    const check = own && message.correction > 0; // die Prüfung hat gefragt, nicht der Nutzer
+    const box = createElement("div", `message ${check ? "check" : message.role}`);
+    box.append(createElement("strong", "", check ? "TimberTalk · Prüfung" : own ? "Sie" : message.model_label ?? "TimberTalk"), createElement("p", "", message.text));
     if (message.part_count != null) box.append(createElement("div", "muted small", versionText(message)));
     if (message.difference) box.append(createElement("div", "muted small", message.difference));
     return box;
@@ -87,12 +91,16 @@ function showDesign(design) {
 async function showModel() {
   const info = `Echtes GLB-Modell für Freies Modell #${state.design?.id} geladen. Drehen und Zoomen möglich.`;
   const problem = state.design?.build?.status === "ok" ? await loadModel("ki", info) : { missing: true };
-  if (problem) showEmptyView(needsBuild() ? "Das Modell ist noch nicht gebaut." : EMPTY_TEXT, problem.message);
+  if (state.correcting) {
+    if (problem) showEmptyView("Das Modell wird korrigiert …", problem.message);
+    updateDisplay("ki", { badge: "Wird korrigiert", real: false });
+  } else if (problem) showEmptyView(needsBuild() ? "Das Modell ist noch nicht gebaut." : EMPTY_TEXT, problem.message);
 }
 
-/** Stückliste, Maße und 3D-Modell zum Stand in state.design zeigen. */
+/** Stückliste, Maße und 3D-Modell zum Stand in state.design zeigen.
+    Während der Korrektur nur das 3D-Modell: Niemand soll mit der falschen Liste einkaufen. */
 async function showResult() {
-  const build = state.design?.build ?? null;
+  const build = state.correcting ? null : state.design?.build ?? null;
   const built = build?.status === "ok";
   const bom = built ? await request(`${designPath()}/bom`) : null;
   const { laenge_x_mm: x, tiefe_y_mm: y, hoehe_z_mm: z, anzahl_bauteile: count } = build?.kennwerte ?? {};
@@ -108,11 +116,16 @@ async function reload() {
   showDesign(await request(designPath()));
 }
 
-async function build() {
+/** Bauen und das Ergebnis zeigen. Mit `correct` steht danach in state.correcting, ob eine Korrektur ansteht. */
+async function build(correct = false) {
   state.building = true;
-  notice("Modell wird gebaut … Das kann bis zu zwei Minuten dauern.");
-  updateDisplay("ki", { build: null, bom: null, specs: [] });
-  showEmptyView("Modell wird gebaut …");
+  if (state.correcting) {
+    notice("Die korrigierte Fassung wird gebaut und geprüft …"); // die fehlerhafte bleibt solange sichtbar
+  } else {
+    notice("Modell wird gebaut … Das kann bis zu zwei Minuten dauern.");
+    updateDisplay("ki", { build: null, bom: null, specs: [] });
+    showEmptyView("Modell wird gebaut …");
+  }
   renderConversation();
   let failure = null;
   try {
@@ -127,14 +140,72 @@ async function build() {
   }
   // Auch nach einem Fehler oder Verbindungsabbruch zählt, was das Backend gespeichert hat.
   try {
-    await reload();
+    const design = await request(designPath());
+    state.correcting = correct && design.correction != null;
+    showDesign(design);
+    if (state.correcting) notice(correctionText(design.correction));
     await showResult();
   } catch (error) {
     renderConversation();
     throw failure ?? error;
   }
+  if (state.correcting) return;
   if (needsBuild()) throw failure ?? new Error("Das Modell ist noch nicht gebaut.");
   notice("");
+}
+
+function correctionText({ round, max, points, take_back: takeBack }) {
+  if (takeBack) return "Die Korrektur hat es nicht besser gemacht. Die Fassung davor wird wiederhergestellt …";
+  const lines = points.slice(0, MAX_POINTS).map((point) => `• ${point}`);
+  if (points.length > MAX_POINTS) lines.push(`und ${points.length - MAX_POINTS} weitere`);
+  return [`Die Prüfung hat Fehler gefunden. Das Modell wird korrigiert … (Versuch ${round} von ${max})`, ...lines].join("\n");
+}
+
+/** Eine Runde der Korrektur. Danach steht die Antwort in state.design. */
+async function correct() {
+  const known = state.design.messages.length;
+  const failed = (reason) => new Error(`Die Korrektur ist gescheitert: ${reason} Das Modell mit den offenen Punkten bleibt.`);
+  try {
+    showDesign(await request(`${designPath()}/corrections`, { method: "POST", body: JSON.stringify({ model: chosenModel() }) }));
+  } catch (error) {
+    if (error.status !== undefined && error.status !== 409) throw failed(error.message);
+    // Wie bei ask(): Der gespeicherte Stand zählt. Keine zweite Anfrage von selbst.
+    await reload().catch(() => { throw failed("Das Backend ist nicht erreichbar."); });
+    if (error.status !== undefined) throw failed(error.message);
+    const arrived = state.design.messages.slice(known).some((message) => message.role === "assistant" && message.correction > 0);
+    if (!arrived) throw failed("Die Verbindung ist abgebrochen.");
+  } finally {
+    loadUsage(); // auch gescheiterte Anfragen kosten Token
+  }
+}
+
+/** Nach einer Nachricht an die KI: bauen und neue Fehler korrigieren lassen, solange das Backend es vorsieht. */
+async function buildAndCorrect() {
+  let corrected = false;
+  try {
+    await build(true);
+    while (state.correcting) {
+      corrected = true;
+      await correct();
+      if (state.design.messages.at(-1).part_count == null) break; // nichts geändert
+      await build(true);
+    }
+  } finally {
+    if (state.correcting) { // Schluss ohne neuen Bau: jetzt gelten Stückliste und Downloads
+      state.correcting = false;
+      renderConversation();
+      await showResult().catch(() => {});
+    }
+  }
+  if (!corrected) return;
+  const { build: result } = state.design;
+  if (result?.status !== "ok") {
+    const reasons = result?.errors.map((error) => error.meldung).join(" · ") ?? "";
+    throw new Error(`Die automatische Korrektur ist beendet. Das Modell ist nicht gebaut. ${reasons}`.trim());
+  }
+  notice(result.checks.every((check) => check.ok)
+    ? "Das Modell wurde automatisch korrigiert. Die Prüfung findet keine Fehler mehr."
+    : "Die automatische Korrektur ist beendet. Offene Punkte stehen unter „Gebautes Modell“.");
 }
 
 /** Nachricht senden, wahlweise zu einem Bauteil. Danach steht die Antwort in state.design. */
@@ -168,7 +239,7 @@ async function send() {
   updateDisplay("ki", { outcome: null, status: null });
   await ask(text);
   $("ki-text").value = "";
-  if (needsBuild() && state.design.messages.at(-1).part_count != null) await build();
+  if (needsBuild() && state.design.messages.at(-1).part_count != null) await buildAndCorrect();
   else notice("");
 }
 
@@ -183,8 +254,9 @@ async function changeModel(text, teil) {
   await ask(text, teil);
   updateDisplay("ki", { changeText: "" });
   showOutcome();
-  if (needsBuild()) await build();
-  else notice("");
+  if (!needsBuild()) return notice("");
+  try { await buildAndCorrect(); }
+  finally { showOutcome(); } // nach einer Korrektur ist es eine andere Antwort
 }
 
 async function editModel(body) {
@@ -270,7 +342,7 @@ $("ki-form").addEventListener("submit", (event) => {
   runAction(send);
 });
 $("ki-new").addEventListener("click", newModel);
-$("ki-rebuild").addEventListener("click", () => runAction(build));
+$("ki-rebuild").addEventListener("click", () => runAction(() => build()));
 updateDisplay("ki", {
   refresh: () => runAction(showModel),
   modelFailed: () => showEmptyView("Das CAD-Modell konnte nicht angezeigt werden."),
