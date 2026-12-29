@@ -1,4 +1,4 @@
-"""Tabellen für freie Modelle und ihr Gespräch. Schema: migrations/0002 bis 0004."""
+"""Tabellen für freie Modelle und ihr Gespräch. Schema: migrations/0002 bis 0005."""
 
 from datetime import datetime
 
@@ -34,4 +34,6 @@ class CadAiMessage(SQLModel, table=True):
     # Token aller Versuche dieser Antwort, bei Nutzernachrichten 0.
     input_tokens: int = 0
     output_tokens: int = 0
+    # Runde der automatischen Korrektur, 0 = normale Nachricht.
+    correction: int = 0
     created_at: datetime

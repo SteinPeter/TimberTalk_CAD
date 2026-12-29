@@ -23,6 +23,11 @@ class MessageCreate(BaseModel):
     teil: str | None = None
 
 
+class CorrectionCreate(BaseModel):
+    # ID aus GET /ai/models
+    model: str
+
+
 class PartEdit(BaseModel):
     teil: str
     umfang: Literal["teil", "bauteilart"] = "teil"
@@ -71,6 +76,17 @@ def send_message(design_id: int, body: MessageCreate, session: Session | None = 
     if design is None:
         return design_not_found(design_id)
     status, payload = service.send_message(session, design, body.text, body.model, body.teil)
+    return payload if status == 200 else error_response(status, *payload["errors"])
+
+
+@router.post("/designs/{design_id}/corrections")
+def correct_design(design_id: int, body: CorrectionCreate, session: Session | None = Depends(get_session)):
+    if session is None:
+        return database_missing()
+    design = service.get_design(session, design_id)
+    if design is None:
+        return design_not_found(design_id)
+    status, payload = service.correct_design(session, design, body.model)
     return payload if status == 200 else error_response(status, *payload["errors"])
 
 

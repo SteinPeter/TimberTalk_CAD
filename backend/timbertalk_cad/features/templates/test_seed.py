@@ -47,7 +47,7 @@ def test_second_start_creates_no_duplicates(client):
 def test_migrations_run_once_and_match_models(db_file):
     engine = get_engine()
 
-    assert run_migrations(engine) == [1, 2, 3, 4]
+    assert run_migrations(engine) == [1, 2, 3, 4, 5]
     assert run_migrations(engine) == []
 
     connection = sqlite3.connect(db_file)
@@ -57,7 +57,7 @@ def test_migrations_run_once_and_match_models(db_file):
         assert db_columns == set(model.__table__.columns.keys()), table
     versions = connection.execute("SELECT version, name FROM cad_schema_version").fetchall()
     assert versions == [(1, "0001_entscheidungsbaum"), (2, "0002_ki_modell"), (3, "0003_aenderungen"),
-                        (4, "0004_verbrauch")]
+                        (4, "0004_verbrauch"), (5, "0005_korrektur")]
 
 
 def test_only_cad_tables_are_created(db_file):
