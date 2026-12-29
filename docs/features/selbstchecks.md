@@ -124,11 +124,13 @@ Ein Prototyp dieser Regeln lief in einer Kopie des Projekts:
 
 ## Abnahme
 
-- [ ] Die Fälle unter „Tests“ verhalten sich wie beschrieben.
-- [ ] In der Oberfläche erscheinen die neuen Hinweise in der vorhandenen Liste, auch bei 375 px Breite lesbar.
-- [ ] Die Hinweise stehen in der nächsten Anfrage an die KI (mit Test-KI geprüft).
-- [ ] Der Carport aus dem Fragebogen baut und prüft wie vorher.
-- [ ] Alle Tests grün, mit und ohne FreeCAD.
+- [x] Die Fälle unter „Tests“ verhalten sich wie beschrieben.
+- [x] In der Oberfläche erscheinen die neuen Hinweise in der vorhandenen Liste, auch bei 375 px Breite lesbar.
+- [x] Die Hinweise stehen in der nächsten Anfrage an die KI (mit Test-KI geprüft).
+- [x] Der Carport aus dem Fragebogen baut und prüft wie vorher.
+- [x] Alle Tests grün, mit und ohne FreeCAD.
+
+Haken gesetzt am 29.12.2026 (Linux, Firefox ohne Fenster, FreeCAD 1.1.4 als Snap, 743 Tests, KI nur als lokaler Testserver). Nicht geprüft: echte KI, andere Browser, echtes Handy.
 
 ## Nicht dabei
 
@@ -142,3 +144,20 @@ Ein Prototyp dieser Regeln lief in einer Kopie des Projekts:
 
 - Ahmad: Sollen die Querträger bis unter die äußeren Sparren reichen? Sind 20 mm als kleinste Auflage sinnvoll?
 - Mit echter KI einige Modelle bauen und die Hinweise auf Fehlalarme ansehen.
+
+## Umgesetzt
+
+Alle vier Pakete sind gebaut. Einstiege: `cad/supports.py` (`find_contact()` Berührung zweier Quader, `check_model()` Regeln), `cad/read_parts.py` (`read_box()` Quader aus dem Modell, `make_support_hints()` Meldungen).
+
+Probe mit dem fertigen Code: 24 echte Carports aus FreeCAD mit zufälligen Maßen. Mit verlängerten Querträgern bekam einer einen Hinweis, zu Recht (45°, kein Überstand, die Sparren liegen neben dem vorderen Träger).
+
+### Bekannte Lücken
+
+1. **Schwebender Pfosten mit Kopfband wird nicht gemeldet.** Teile „daneben“ zählen als Auflager, also auch das Kopfband, das selbst am Pfosten hängt. Ohne Kopfband wird derselbe Fehler gemeldet. In der Probe blieben so alle 23 schwebenden Carport-Pfosten ohne Hinweis. Die Regel steht so im Auftrag und ist nicht geändert.
+2. **Angehobener Sparren in der Dachplatte.** Steckt er weit genug in der Platte (im Beispiel-Carport ab etwa 80 mm), gilt sie als Auflager. Das war schon in der ersten Probe so.
+
+### Abweichungen und Ergänzungen
+
+1. **Carport als freies Modell:** Er meldet auch mit verlängerten Querträgern noch `keine_durchdringung`, weil die Kopfbänder der Vorlage in den Pfosten stecken. Das ist die vorhandene, unveränderte Prüfung. Von den drei neuen kommt kein Hinweis.
+2. **Ein Teil steht nur in einer Meldung:** in `auflageflaeche`, wenn es nur an der zu kleinen Auflage liegt, sonst in `auflager`.
+3. **Festgelegt, weil der Auftrag es offen lässt:** „Oben“ ist ein Teil ab 10° Neigung der Berührrichtung nach oben. „Getrennt“ sind Auflager mit mehr als 2 mm Abstand entlang des Bauteils. Beim zu kurzen Pfosten heißt „am oberen Ende“ die obersten 150 mm.

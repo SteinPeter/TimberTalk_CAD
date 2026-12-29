@@ -33,6 +33,7 @@ backend/timbertalk_cad/
 │   ├── read_bom.py       # Stückliste aus den Bauteilen des Modells
 │   ├── build_parts.py    # Bauskript freies Modell: Bauteilliste → FreeCAD-Modell
 │   ├── read_parts.py     # Stückliste und Hinweise des freien Modells
+│   ├── supports.py       # Berührungen und Auflager des freien Modells, ohne FreeCAD
 │   ├── run_parts_job.py  # Einstieg für freecadcmd bei freien Modellen
 │   ├── run_job.py        # Einstieg für freecadcmd: job.json → result.json
 │   ├── export_bom.py     # CSV/PDF aus der ausgelesenen Stückliste
