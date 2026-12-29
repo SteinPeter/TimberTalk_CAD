@@ -8,7 +8,7 @@ import math
 import time
 from decimal import Decimal
 
-from timbertalk_cad.cad import build_parts
+from timbertalk_cad.cad import build_parts, supports
 from timbertalk_cad.cad.read_bom import _check, _dot, _shape, _value, group_rows, round_mm, to_m3_text, volume_mismatches
 
 GROUP_TYPE = "App::DocumentObjectGroup"
@@ -190,6 +190,39 @@ def make_hints(parts):
     return [connected, separate]
 
 
+def _ground_check(lowest):
+    distance = round_mm(abs(lowest))
+    if lowest > supports.CONTACT_MM:
+        text = "Das Modell schwebt: Der tiefste Punkt liegt {} mm über dem Boden.".format(distance)
+    elif lowest < -supports.CONTACT_MM:
+        text = "Das Modell reicht {} mm unter den Boden.".format(distance)
+    else:
+        return _check("auf_dem_boden", True, "Das Modell steht auf dem Boden.")
+    return _check("auf_dem_boden", False, text)
+
+
+def make_support_hints(parts):
+    """Hinweise zur Lage: Boden, Auflager und Auflagefläche. Keine Aussage zur Tragfähigkeit."""
+    try:
+        found = supports.check_model(parts)
+    except Exception:  # noqa: BLE001 – ein Rechenfehler darf den Bau nicht abbrechen
+        return [_check(check_id, False, "{} konnte nicht geprüft werden.".format(what)) for check_id, what in (
+            ("auf_dem_boden", "Ob das Modell auf dem Boden steht,"),
+            ("auflager", "Ob alle Bauteile aufliegen,"),
+            ("auflageflaeche", "Ob die Auflageflächen groß genug sind,"))]
+    unheld = ["{} ({})".format(*item) for item in found["unheld"].items()]
+    edge_only = ["{} auf {}".format(label, listing(others)) for label, others in found["edge_only"].items()]
+    if unheld:
+        held = _check("auflager", False, "Ohne ausreichendes Auflager: {}.".format(listing(unheld)))
+    else:
+        held = _check("auflager", True, "Alle {}Bauteile liegen auf.".format("übrigen " if edge_only else ""))
+    if edge_only:
+        area = _check("auflageflaeche", False, "Nur an der Kante aufgelegt: {}.".format(listing(edge_only)))
+    else:
+        area = _check("auflageflaeche", True, "Kein Bauteil liegt nur an der Kante auf.")
+    return [_ground_check(found["lowest"]), held, area]
+
+
 def read_model(doc, expected_count):
     """Ergebnis wie read_bom.read_bom, dazu die Bauteile für den GLB-Export."""
     parts, problems = read_parts(doc)
@@ -201,4 +234,4 @@ def read_model(doc, expected_count):
     errors = [{"code": "bom_mismatch", "meldung": problem} for problem in problems]
     if errors:
         return parts, group_rows(parts), {}, [], errors
-    return parts, group_rows(parts), read_kennwerte(parts), make_hints(parts), errors
+    return parts, group_rows(parts), read_kennwerte(parts), make_hints(parts) + make_support_hints(parts), errors

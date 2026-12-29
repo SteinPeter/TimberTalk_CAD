@@ -199,3 +199,138 @@ def find_contacts(boxes):
             if contact:
                 contacts[i, j] = contact
     return contacts
+
+
+# --- Ist ein Bauteil gehalten? ----------------------------------------------------------
+
+
+def _by_size(box):
+    """(Maß, Achse) von der längsten zur dünnsten Seite. „Längste“ nach dem Maß, nicht nach laenge_mm."""
+    return sorted(zip(box["sizes"], box["axes"]), key=lambda side: -side[0])
+
+
+def _is_standing(axis):
+    return abs(axis[2]) >= STANDING
+
+
+def _min_width(a, b):
+    """Kleinste Auflage für dieses Paar in mm."""
+    return min(MIN_SUPPORT_MM, min(a["sizes"]) / 2, min(b["sizes"]) / 2)
+
+
+def _carries(box, contact, normal):
+    """Zählt das andere Teil als Auflager? `normal` zeigt vom Bauteil zum anderen Teil."""
+    if normal[2] <= SLOPED or contact["crossing"]:
+        return True
+    # Das andere Teil liegt oben. Es hält nur, wenn ein schräges Teil mit dem Ende daran stößt
+    # (Kopfband unter dem Querträger).
+    length, axis = _by_size(box)[0]
+    if _is_standing(axis):
+        return False
+    low, high = _span(contact["points"], axis, box["corner"])
+    slope = dot(normal, axis)
+    return (slope > SLOPED and high >= length - CONTACT_MM) or (slope < -SLOPED and low <= CONTACT_MM)
+
+
+def _along(box, axis, length, places):
+    """Grund, warum das Teil entlang dieser Achse nicht gehalten ist, oder None."""
+    groups = []
+    for low, high in sorted(_span(points, axis, box["corner"]) for points in places):
+        low, high = max(low, 0), min(high, length)
+        if groups and low <= groups[-1][1] + CONTACT_MM:
+            groups[-1][1] = max(groups[-1][1], high)
+        else:
+            groups.append([low, high])
+    if len(groups) < 2 and groups[0][1] - groups[0][0] < length / 2 - CONTACT_MM:
+        return "nur an einer Stelle"
+    if not groups[0][0] - CONTACT_MM <= length / 2 <= groups[-1][1] + CONTACT_MM:
+        return "Auflager nur auf einer Seite der Mitte"
+    return None
+
+
+def _unheld_reason(box, places):
+    """Grund, warum das Teil mit diesen Auflagern nicht gehalten ist, oder None. Orte als Punktlisten."""
+    (length, axis), (width, across), (thickness, _) = _by_size(box)
+    if _is_standing(axis):
+        return None if places else "steht auf nichts"
+    if not places:
+        return "ohne Auflager"
+    reason = _along(box, axis, length, places)
+    lying_plate = width >= PLATE_MIN_MM and width >= PLATE_RATIO * thickness and not _is_standing(across)
+    if reason is None and lying_plate:
+        reason = _along(box, across, width, places)
+    return reason
+
+
+def _ground_place(box, ground):
+    """Der Teil des Quaders am Boden oder darunter, als Punkte. Leer = berührt den Boden nicht."""
+    corners = _corners(box)
+    return [point for face in FACES
+            for point in _clip([corners[index] for index in face], [0.0, 0.0, 1.0], ground + CONTACT_MM)]
+
+
+def _gap_above(box, touching, others):
+    """(Abstand, Nummer) des Teils knapp über einem zu kurzen Pfosten oder None.
+
+    `touching`: Berührungen des Pfostens, `others`: {Nummer: Quader} der übrigen Teile.
+    """
+    (length, axis), (width, across), (thickness, third) = _by_size(box)
+    if not _is_standing(axis) or width > POST_RATIO * thickness:
+        return None
+    corner = box["corner"]
+    if axis[2] < 0:  # vom unteren zum oberen Ende rechnen
+        corner, axis = _move(corner, axis, length), [-v for v in axis]
+    if any(_span(contact["points"], axis, corner)[1] >= length - NEAR_MM for contact in touching):
+        return None  # Oben liegt etwas an, das Ende ist gewollt.
+    best = None
+    for index, other in others.items():
+        inset = _min_width(box, other) / 2  # Teile, die nur neben dem Pfosten stehen, zählen nicht
+        above = _move(_move(_move(corner, axis, length), across, inset), third, inset)
+        points = _common_points(
+            {"corner": above, "axes": [axis, across, third], "sizes": [NEAR_MM, width - 2 * inset, thickness - 2 * inset]}, other)
+        if points:
+            gap = _span(points, axis, corner)[0] - length
+            if gap > CONTACT_MM and (best is None or gap < best[0]):
+                best = (gap, index)
+    return best
+
+
+def check_model(parts):
+    """Lage aller Bauteile prüfen. Jedes Teil braucht `label` und `box`.
+
+    Ergebnis: `lowest` = tiefster Punkt in mm, `unheld` = {Bauteil: Grund}, `edge_only` =
+    {Bauteil: [Teile, auf denen es nur mit zu kleiner Auflage liegt]}.
+    """
+    boxes = [part["box"] for part in parts]
+    labels = [part["label"] for part in parts]
+    lowest = min(point[2] for box in boxes for point in _corners(box))
+    # Schwebt das ganze Modell, gilt sein tiefster Punkt als Boden. Sonst meldet jeder Pfosten dasselbe.
+    ground = max(lowest, 0)
+
+    touching = [[] for _ in parts]  # je Teil: (Nummer des anderen Teils, Berührung, Richtung dorthin)
+    for (i, j), contact in find_contacts(boxes).items():
+        touching[i].append((j, contact, contact["normal"]))
+        touching[j].append((i, contact, [-v for v in contact["normal"]]))
+
+    unheld, edge_only = {}, {}
+    for index, box in enumerate(boxes):
+        on_ground = _ground_place(box, ground)
+        places, small = [on_ground] if on_ground else [], []
+        for other, contact, normal in touching[index]:
+            if _carries(box, contact, normal):
+                if contact["width"] >= _min_width(box, boxes[other]) - ROUNDING_MM:
+                    places.append(contact["points"])
+                else:
+                    small.append((labels[other], contact["points"]))
+        reason = _unheld_reason(box, places)
+        if reason and small and _unheld_reason(box, places + [points for _, points in small]) is None:
+            edge_only[labels[index]] = [label for label, _ in small]
+            continue
+        if reason is None:
+            others = {n: other for n, other in enumerate(boxes) if n != index}
+            gap = _gap_above(box, [contact for _, contact, _ in touching[index]], others)
+            if gap:
+                reason = "endet {} mm unter {}".format(math.floor(gap[0] + 0.5), labels[gap[1]])
+        if reason:
+            unheld[labels[index]] = reason
+    return {"lowest": lowest, "unheld": unheld, "edge_only": edge_only}
